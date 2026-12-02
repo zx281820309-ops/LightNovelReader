@@ -74,6 +74,12 @@ object EpubParser {
         val entries: List<TocEntry>
     )
 
+    private data class ChapterSegment(
+        val path: String,
+        val startFragment: String?,
+        val endFragment: String?
+    )
+
     fun parse(
         epubFile: File,
         bookId: String,
@@ -158,18 +164,82 @@ object EpubParser {
 
             // 4. TOC -> Volumes & Chapters (EPUB 3 nav -> EPUB 2 ncx -> Spine)
             val navItem = manifest.firstOrNull { it.properties.split(Regex("\\s+")).contains("nav") }
+            val navPath = navItem?.resolvedPath
             val tocVolumes = parseEpub3Nav(navItem, ::readText)
                 ?: parseEpub2Ncx(opfDoc, manifest, manifestById, ::readText)
-                ?: buildSpineFallback(spineItems, title, coverWrapperPath, navItem?.resolvedPath, ::readText)
+                ?: buildSpineFallback(spineItems, title, coverWrapperPath, navPath, ::readText)
 
-            // Precompute anchor fragments per XHTML file for accurate fragment slicing
-            val fragmentsByFile = mutableMapOf<String, MutableList<String>>()
-            tocVolumes.forEach { vol ->
+            // Map OPF spine reading order so each TOC chapter includes all linear spine files
+            // between its start point and the next TOC entry (standard EPUB reading order).
+            val spinePaths = spineItems.map { it.resolvedPath }
+            val spineIndexByPath = mutableMapOf<String, Int>()
+            spinePaths.forEachIndexed { idx, path -> spineIndexByPath.putIfAbsent(path, idx) }
+
+            data class IndexedTocEntry(
+                val volumeIndex: Int,
+                val volumeTitle: String,
+                val entry: TocEntry,
+                val spineIndex: Int?
+            )
+
+            val flatToc = mutableListOf<IndexedTocEntry>()
+            tocVolumes.forEachIndexed { vIdx, vol ->
                 vol.entries.forEach { entry ->
-                    if (!entry.fragment.isNullOrBlank()) {
-                        fragmentsByFile.getOrPut(entry.path) { mutableListOf() }.add(entry.fragment)
+                    val prev = flatToc.lastOrNull()?.entry
+                    if (prev != null && prev.path == entry.path && prev.fragment == entry.fragment) {
+                        return@forEach
+                    }
+                    flatToc.add(
+                        IndexedTocEntry(
+                            volumeIndex = vIdx,
+                            volumeTitle = vol.title,
+                            entry = entry,
+                            spineIndex = spineIndexByPath[entry.path]
+                        )
+                    )
+                }
+            }
+
+            val claimedSpineIndices = flatToc.mapNotNull { it.spineIndex }.toHashSet()
+            val entriesByFile = flatToc.groupBy { it.entry.path }
+
+            fun resolveSegments(item: IndexedTocEntry): List<ChapterSegment> {
+                val entry = item.entry
+                val sameFileEntries = entriesByFile[entry.path].orEmpty()
+                val posInFile = sameFileEntries.indexOfFirst { it === item }
+                val nextInSameFile = if (posInFile >= 0 && posInFile + 1 < sameFileEntries.size) {
+                    sameFileEntries[posInFile + 1].entry
+                } else null
+
+                // Another chapter starts later inside this same XHTML file via #fragment
+                if (nextInSameFile != null && !nextInSameFile.fragment.isNullOrBlank() &&
+                    nextInSameFile.fragment != entry.fragment
+                ) {
+                    return listOf(ChapterSegment(entry.path, entry.fragment, nextInSameFile.fragment))
+                }
+
+                val segments = mutableListOf(ChapterSegment(entry.path, entry.fragment, null))
+                val startSpineIdx = item.spineIndex ?: return segments
+                // Only the last TOC entry pointing to this spine file claims trailing unclaimed spine files
+                if (posInFile >= 0 && posInFile + 1 < sameFileEntries.size) return segments
+
+                var k = startSpineIdx + 1
+                while (k < spinePaths.size && k !in claimedSpineIndices) {
+                    val path = spinePaths[k]
+                    if (path != coverWrapperPath && path != navPath) {
+                        segments.add(ChapterSegment(path, null, null))
+                    }
+                    k++
+                }
+                // If the next claimed spine file starts mid-file at an anchor, include its leading content
+                if (k < spinePaths.size) {
+                    val nextPath = spinePaths[k]
+                    val firstFragOnNext = entriesByFile[nextPath]?.firstOrNull()?.entry?.fragment
+                    if (!firstFragOnNext.isNullOrBlank()) {
+                        segments.add(ChapterSegment(nextPath, null, firstFragOnNext))
                     }
                 }
+                return segments
             }
 
             val extractedImages = mutableMapOf<String, Uri>()
@@ -185,7 +255,7 @@ object EpubParser {
                 return Uri.fromFile(outFile).also { extractedImages[key] = it }
             }
 
-            // 5. Extract chapter contents
+            // 5. Extract chapter contents across full spine ranges
             val docCache = mutableMapOf<String, Document>()
             fun loadHtml(path: String): Document? = docCache.getOrPut(path) {
                 val raw = readText(path) ?: return null
@@ -202,43 +272,31 @@ object EpubParser {
 
             val rawChapters = mutableListOf<RawChapter>()
             val volumeTitles = mutableListOf<String>()
+            val volumeIndexMap = mutableMapOf<Int, Int>()
             var chapterSeq = 0
 
-            tocVolumes.forEach { tocVol ->
-                val volIndex = volumeTitles.size
-                val volChapters = mutableListOf<RawChapter>()
-
-                tocVol.entries.forEach { entry ->
-                    val doc = loadHtml(entry.path) ?: return@forEach
-                    val body = doc.body() ?: return@forEach
-                    val nextFragment = entry.fragment?.let { frag ->
-                        val list = fragmentsByFile[entry.path].orEmpty()
-                        val idx = list.indexOf(frag)
-                        if (idx >= 0 && idx + 1 < list.size) list[idx + 1] else null
+            flatToc.forEach { item ->
+                val segments = resolveSegments(item)
+                val (contentJson, charCount) = buildChapterContent(
+                    segments = segments,
+                    chapterTitle = item.entry.title,
+                    loadHtml = ::loadHtml,
+                    extractImage = ::extractImage
+                )
+                if (contentJson["components"]?.jsonArray?.isNotEmpty() == true) {
+                    val mappedVolIdx = volumeIndexMap.getOrPut(item.volumeIndex) {
+                        volumeTitles.add(item.volumeTitle.ifBlank { title })
+                        volumeTitles.lastIndex
                     }
-                    val (contentJson, charCount) = buildChapterContent(
-                        body = body,
-                        chapterPath = entry.path,
-                        chapterTitle = entry.title,
-                        startFragment = entry.fragment,
-                        endFragment = nextFragment,
-                        extractImage = ::extractImage
-                    )
-                    if (contentJson["components"]?.jsonArray?.isNotEmpty() == true) {
-                        volChapters.add(
-                            RawChapter(
-                                volumeIndex = volIndex,
-                                chapterId = "${bookId}_c${chapterSeq++}",
-                                title = entry.title,
-                                content = contentJson,
-                                charCount = charCount
-                            )
+                    rawChapters.add(
+                        RawChapter(
+                            volumeIndex = mappedVolIdx,
+                            chapterId = "${bookId}_c${chapterSeq++}",
+                            title = item.entry.title,
+                            content = contentJson,
+                            charCount = charCount
                         )
-                    }
-                }
-                if (volChapters.isNotEmpty()) {
-                    volumeTitles.add(tocVol.title.ifBlank { title })
-                    rawChapters.addAll(volChapters)
+                    )
                 }
             }
 
@@ -576,23 +634,17 @@ object EpubParser {
     }
 
     private fun buildChapterContent(
-        body: Element,
-        chapterPath: String,
+        segments: List<ChapterSegment>,
         chapterTitle: String,
-        startFragment: String?,
-        endFragment: String?,
+        loadHtml: (String) -> Document?,
         extractImage: (String) -> Uri?
     ): Pair<JsonObject, Int> {
-        val chapterDir = parentDir(chapterPath)
         val builder = ContentBuilder()
         val paragraphs = mutableListOf<String>()
         val inlineBuffer = StringBuilder()
         var totalChars = 0
         var isFirstParagraph = true
         val normalizedTitle = normalizeTitleForCompare(chapterTitle)
-
-        var capturing = startFragment == null
-        var stopped = false
 
         fun flushInline() {
             val cleaned = inlineBuffer.toString()
@@ -619,75 +671,88 @@ object EpubParser {
             }
         }
 
-        fun walk(node: Node) {
-            if (stopped) return
-            when (node) {
-                is TextNode -> {
-                    if (capturing) {
-                        inlineBuffer.append(node.wholeText)
-                    }
-                }
-                is Element -> {
-                    val tag = node.tagName().lowercase(Locale.ROOT)
-                    if (tag in SKIP_TAGS) return
+        for (segment in segments) {
+            val doc = loadHtml(segment.path) ?: continue
+            val body = doc.body() ?: continue
+            val chapterDir = parentDir(segment.path)
+            var capturing = segment.startFragment == null
+            var stopped = false
 
-                    val nodeId = node.id()
-                    if (!capturing && startFragment != null && nodeId == startFragment) {
-                        capturing = true
-                    } else if (capturing && endFragment != null && nodeId == endFragment) {
-                        stopped = true
-                        return
-                    }
-
-                    if (tag == "br") {
-                        if (capturing) flushInline()
-                        return
-                    }
-
-                    if (tag == "img" || tag == "image") {
+            fun walk(node: Node) {
+                if (stopped) return
+                when (node) {
+                    is TextNode -> {
                         if (capturing) {
-                            val src = node.attr("src")
-                                .ifBlank { node.attr("xlink:href") }
-                                .ifBlank { node.attr("href") }
-                                .trim()
-                            if (src.isNotEmpty() && !src.startsWith("data:", true)) {
-                                val resolved = resolvePath(chapterDir, decodeHref(src))
-                                extractImage(resolved)?.let { uri ->
-                                    flushParagraphs()
-                                    builder.image(uri)
+                            inlineBuffer.append(node.wholeText)
+                        }
+                    }
+                    is Element -> {
+                        val tag = node.tagName().lowercase(Locale.ROOT)
+                        if (tag in SKIP_TAGS) return
+
+                        val nodeId = node.id()
+                        if (!capturing && segment.startFragment != null && nodeId == segment.startFragment) {
+                            capturing = true
+                        } else if (capturing && segment.endFragment != null && nodeId == segment.endFragment) {
+                            stopped = true
+                            return
+                        }
+
+                        if (tag == "br") {
+                            if (capturing) flushInline()
+                            return
+                        }
+
+                        if (tag == "img" || tag == "image") {
+                            if (capturing) {
+                                val src = node.attr("src")
+                                    .ifBlank { node.attr("xlink:href") }
+                                    .ifBlank { node.attr("href") }
+                                    .trim()
+                                if (src.isNotEmpty() && !src.startsWith("data:", true)) {
+                                    val resolved = resolvePath(chapterDir, decodeHref(src))
+                                    extractImage(resolved)?.let { uri ->
+                                        flushParagraphs()
+                                        builder.image(uri)
+                                    }
                                 }
                             }
+                            return
                         }
-                        return
-                    }
 
-                    if (tag == "ruby") {
-                        if (capturing) {
-                            val rtText = node.select("rt").text().trim()
-                            val baseText = node.childNodes()
-                                .filterNot { it is Element && (it.tagName().equals("rt", true) || it.tagName().equals("rp", true)) }
-                                .joinToString("") { if (it is TextNode) it.wholeText else (it as? Element)?.text().orEmpty() }
-                                .trim()
-                            inlineBuffer.append(baseText)
-                            if (rtText.isNotEmpty() && rtText != baseText) {
-                                inlineBuffer.append("（").append(rtText).append("）")
+                        if (tag == "ruby") {
+                            if (capturing) {
+                                val rtText = node.select("rt").text().trim()
+                                val baseText = node.childNodes()
+                                    .filterNot { it is Element && (it.tagName().equals("rt", true) || it.tagName().equals("rp", true)) }
+                                    .joinToString("") { if (it is TextNode) it.wholeText else (it as? Element)?.text().orEmpty() }
+                                    .trim()
+                                inlineBuffer.append(baseText)
+                                if (rtText.isNotEmpty() && rtText != baseText) {
+                                    inlineBuffer.append("（").append(rtText).append("）")
+                                }
                             }
+                            return
                         }
-                        return
-                    }
 
-                    val isBlock = tag in BLOCK_TAGS
-                    if (isBlock && capturing) flushInline()
-                    for (child in node.childNodes()) {
-                        walk(child)
-                        if (stopped) break
+                        val isBlock = tag in BLOCK_TAGS
+                        if (isBlock && capturing) flushInline()
+                        for (child in node.childNodes()) {
+                            walk(child)
+                            if (stopped) break
+                        }
+                        if (tag == "td" || tag == "th") {
+                            if (capturing) inlineBuffer.append(' ')
+                        }
+                        if (isBlock && capturing) flushInline()
                     }
-                    if (isBlock && capturing) flushInline()
                 }
             }
+
+            walk(body)
+            flushInline()
         }
 
-        walk(body)
         flushParagraphs()
         return builder.build() to totalChars
     }

@@ -685,4 +685,34 @@
     <string name="local_epub_delete_title">刪除本地書籍</string>
     <string name="local_epub_delete_message">確定從應用程式中刪除《%1$s》及其本地快取？手機上的原始 EPUB 檔案不會被刪除。</string>
     <string name="local_epub_delete_confirm">刪除</string>
+    <!-- In-App Plugin Store & Custom Sources -->
+    <string name="plugin_store_title">插件與書源商店</string>
+    <string name="plugin_store_builtin_section">已有內建插件與資料來源</string>
+    <string name="plugin_store_custom_section">自訂資料來源（JSON 書源介面）</string>
+    <string name="plugin_store_enabled_hint">已啟用，前往「選擇資料來源」即可切換使用</string>
+    <string name="plugin_store_disabled_hint">已停用</string>
+    <string name="plugin_store_switch_source_tip">啟用上方任意資料來源後，前往「選擇資料來源」即可切換使用。</string>
+    <string name="plugin_store_go_switch">去切換</string>
+    <string name="custom_source_paste_new">貼上 / 新增</string>
+    <string name="custom_source_import_file">匯入檔案</string>
+    <string name="custom_source_import_url">網址訂閱</string>
+    <string name="custom_source_import_url_desc">輸入指向書源 JSON 檔案的 HTTP/HTTPS 連結（支援單個物件或書源陣列），自動拉取並匯入。</string>
+    <string name="custom_source_fetch_import">拉取並匯入</string>
+    <string name="custom_source_format_guide">格式與範本</string>
+    <string name="custom_source_view_template">查看範本</string>
+    <string name="custom_source_empty_title">還沒有自訂資料來源</string>
+    <string name="custom_source_empty_desc">支援匯入 JSON 檔案、貼上規則或從網址訂閱；同時自動相容基礎 CSS 選擇器的 Legado（閱讀）書源 JSON。</string>
+    <string name="custom_source_edit_title">編輯自訂書源 JSON</string>
+    <string name="custom_source_json_placeholder">在此貼上單個書源 JSON 物件或陣列…</string>
+    <string name="custom_source_fill_template">填入標準範本</string>
+    <string name="custom_source_save_import">儲存並啟用</string>
+    <string name="custom_source_copy_template">複製標準範本</string>
+    <string name="custom_source_copied">已複製到剪貼簿</string>
+    <string name="custom_source_edit">編輯</string>
+    <string name="custom_source_copy">複製</string>
+    <string name="custom_source_delete_title">刪除自訂資料來源</string>
+    <string name="custom_source_delete_message">確定刪除自訂資料來源《%1$s》？</string>
+    <string name="custom_source_deleted">已刪除自訂資料來源</string>
+    <string name="custom_source_import_success">已匯入 %1$d 個自訂資料來源</string>
+    <string name="custom_source_import_failed">匯入失敗：%1$s</string>
 </resources>

@@ -4,6 +4,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.pluginmanager.store.navigateToSettingsPluginStoreDestination
 import io.nightfish.lightnovelreader.api.Route
 import indi.dmzz_yyhyy.lightnovelreader.utils.isResumed
 import indi.dmzz_yyhyy.lightnovelreader.utils.popBackStackIfResumed
@@ -16,7 +17,9 @@ fun NavGraphBuilder.settingsSourceChangeDestination() {
 
         SourceChangeScreen(
             uiState = viewModel.uiState,
+            onRefresh = viewModel::refresh,
             onClickBack = navController::popBackStackIfResumed,
+            onClickOpenStore = navController::navigateToSettingsPluginStoreDestination,
             onApplyClick = { selectedId ->
                 viewModel.changeWebSource(selectedId)
             },

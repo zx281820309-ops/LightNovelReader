@@ -143,6 +143,9 @@ object Route {
                 /** 已安装插件列表界面路由 */
                 @Serializable
                 object AppList
+                /** 应用内插件与自定义数据源商店路由 */
+                @Serializable
+                object Store
             }
             /** 数据源切换界面路由组 */
             @Serializable

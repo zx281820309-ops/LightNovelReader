@@ -18,6 +18,7 @@ import com.github.michaelbull.result.unwrap
 import com.github.michaelbull.result.unwrapError
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dalvik.system.DexClassLoader
+import indi.dmzz_yyhyy.lightnovelreader.data.customsource.CustomSourceRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.userdata.UserDataRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.web.WebBookDataSourceManager
 import indi.dmzz_yyhyy.lightnovelreader.defaultplugin.wenku8.Wenku8Api
@@ -47,6 +48,7 @@ class PluginManager @Inject constructor(
     @field:ApplicationContext private val appContext: Context,
     private val webBookDataSourceManager: WebBookDataSourceManager,
     private val pluginInjector: PluginInjector,
+    private val customSourceRepository: CustomSourceRepository,
     userDataRepository: UserDataRepository
 ) {
     companion object {
@@ -178,6 +180,7 @@ class PluginManager @Inject constructor(
             Wenku8Api::class.java,
             pluginInjector
         )
+        customSourceRepository.registerAllEnabled()
         appPluginInfos = initAllAppPlugin()
         val enabledPlugins = enabledPluginsUserData.getOrDefault(emptyList())
         val pluginDirs = pluginsDir.listFiles()

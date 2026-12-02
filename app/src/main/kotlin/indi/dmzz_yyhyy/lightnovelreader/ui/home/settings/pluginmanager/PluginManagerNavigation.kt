@@ -29,6 +29,8 @@ import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.pluginmanager.applist.n
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.pluginmanager.applist.settingsPluginAppListDestination
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.pluginmanager.detail.navigateToSettingsPluginManagerDetailDestination
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.pluginmanager.detail.settingsPluginManagerDetailDestination
+import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.pluginmanager.store.navigateToSettingsPluginStoreDestination
+import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.pluginmanager.store.settingsPluginStoreDestination
 import indi.dmzz_yyhyy.lightnovelreader.utils.LocalSnackbarHost
 import indi.dmzz_yyhyy.lightnovelreader.utils.popBackStackIfResumed
 import indi.dmzz_yyhyy.lightnovelreader.utils.showSnackbar
@@ -43,6 +45,7 @@ fun NavGraphBuilder.settingsPluginManagerNavigation() {
         settingsPluginManagerHomeDestination()
         settingsPluginAppListDestination()
         settingsPluginManagerDetailDestination()
+        settingsPluginStoreDestination()
     }
 }
 
@@ -102,6 +105,7 @@ fun NavGraphBuilder.settingsPluginManagerHomeDestination() {
             getPluginFile = viewModel::getPluginFile,
             onClickBack = navController::popBackStackIfResumed,
             onClickPluginApps = navController::navigateToSettingsPluginAppListDestination,
+            onClickPluginStore = navController::navigateToSettingsPluginStoreDestination,
             onClickDetail = navController::navigateToSettingsPluginManagerDetailDestination,
             onClickSwitch = viewModel::onClickEnabledSwitch,
             onClickDelete = { id, uninstall ->

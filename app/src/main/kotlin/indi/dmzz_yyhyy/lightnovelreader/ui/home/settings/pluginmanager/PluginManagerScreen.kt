@@ -1,6 +1,5 @@
 package indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.pluginmanager
 
-import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,12 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import indi.dmzz_yyhyy.lightnovelreader.R
 import indi.dmzz_yyhyy.lightnovelreader.data.plugin.PluginMetadata
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.EmptyPage
@@ -58,6 +55,7 @@ fun PluginManagerScreen(
     onClickInstall: () -> Unit,
     onClickBack: () -> Unit,
     onClickPluginApps: () -> Unit,
+    onClickPluginStore: () -> Unit,
     onClickDetail: (String) -> Unit,
     onClickDelete: (String, Boolean) -> Unit,
     onClickSwitch: (PluginMetadata) -> Unit,
@@ -112,7 +110,7 @@ fun PluginManagerScreen(
                 Column(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    GetPluginsFromStoreTips()
+                    GetPluginsFromStoreTips(onClick = onClickPluginStore)
                     EmptyPage(
                         modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                         icon = painterResource(R.drawable.deployed_code_update_24px),
@@ -127,7 +125,7 @@ fun PluginManagerScreen(
                         .weight(1f)
                 ) {
                     item {
-                        GetPluginsFromStoreTips()
+                        GetPluginsFromStoreTips(onClick = onClickPluginStore)
                     }
                     item {
                         ThirdPartyPluginTips()
@@ -192,14 +190,10 @@ private fun ThirdPartyPluginTips() {
 }
 
 @Composable
-fun GetPluginsFromStoreTips() {
-    val context = LocalContext.current
+fun GetPluginsFromStoreTips(onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
-            .clickable(onClick = {
-                val intent = Intent(Intent.ACTION_VIEW, "https://plugins.nariko.org".toUri())
-                context.startActivity(intent, null)
-            })
+            .clickable(onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -216,8 +210,8 @@ fun GetPluginsFromStoreTips() {
             overflow = TextOverflow.Ellipsis
         )
         Icon(
-            modifier = Modifier.size(18.dp),
-            painter = painterResource(id = R.drawable.open_in_new_24px),
+            modifier = Modifier.size(16.dp),
+            painter = painterResource(id = R.drawable.arrow_forward_ios_24px),
             contentDescription = "open",
             tint = colorScheme.onSurfaceVariant
         )

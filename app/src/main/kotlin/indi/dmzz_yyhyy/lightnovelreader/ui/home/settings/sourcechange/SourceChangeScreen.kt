@@ -45,6 +45,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import indi.dmzz_yyhyy.lightnovelreader.R
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.SectionHeader
 import indi.dmzz_yyhyy.lightnovelreader.utils.navigationBarSpacer
@@ -53,9 +55,15 @@ import io.nightfish.lightnovelreader.api.web.WebDataSourceItem
 @Composable
 fun SourceChangeScreen(
     uiState: SourceChangeUiState,
+    onRefresh: () -> Unit = {},
     onClickBack: () -> Unit,
+    onClickOpenStore: () -> Unit = {},
     onApplyClick: (Int) -> Unit
 ) {
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        onRefresh()
+    }
+
     var selectedSourceId by rememberSaveable(uiState.currentSourceId) {
         mutableIntStateOf(uiState.currentSourceId)
     }
@@ -63,7 +71,7 @@ fun SourceChangeScreen(
     val hasPendingChange = selectedSourceId != uiState.currentSourceId
 
     Scaffold(
-        topBar = { TopBar(onClickBack) },
+        topBar = { TopBar(onClickBack, onClickOpenStore) },
         bottomBar = {
             SourceChangeBottomBar(
                 visible = hasPendingChange,
@@ -289,7 +297,8 @@ private fun SourceRadioItem(
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun TopBar(
-    onClickBack: () -> Unit
+    onClickBack: () -> Unit,
+    onClickOpenStore: () -> Unit
 ) {
     TopAppBar(
         title = {
@@ -305,6 +314,14 @@ private fun TopBar(
                 Icon(
                     painterResource(id = R.drawable.arrow_back_24px),
                     contentDescription = "back"
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onClickOpenStore) {
+                Icon(
+                    painter = painterResource(id = R.drawable.extension_24px),
+                    contentDescription = stringResource(R.string.plugin_store_title)
                 )
             }
         }

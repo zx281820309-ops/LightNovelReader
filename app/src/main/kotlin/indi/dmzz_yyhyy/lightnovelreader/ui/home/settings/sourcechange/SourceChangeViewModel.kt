@@ -34,14 +34,19 @@ class SourceChangeViewModel @Inject constructor(
     private val webBookDataSourceProvider: WebBookDataSourceProvider,
     private val localDataManager: LocalDataManager,
     private val userDataRepository: UserDataRepository,
-    webBookDataSourceManager: WebBookDataSourceManager
+    private val webBookDataSourceManager: WebBookDataSourceManager
 ) : ViewModel() {
 
     private val _uiState = MutableSourceChangeUiState().apply {
         currentSourceId = webBookDataSourceProvider.default.id
-        webDataSourceItems = webBookDataSourceManager.webDataSourceItems
+        webDataSourceItems = webBookDataSourceManager.webDataSourceItems.toList()
     }
     val uiState: SourceChangeUiState = _uiState
+
+    fun refresh() {
+        _uiState.currentSourceId = webBookDataSourceProvider.default.id
+        _uiState.webDataSourceItems = webBookDataSourceManager.webDataSourceItems.toList()
+    }
     @Suppress("OPT_IN_USAGE")
     fun changeWebSource(newWebDataSourceId: Int) {
         if (newWebDataSourceId == _uiState.currentSourceId) return

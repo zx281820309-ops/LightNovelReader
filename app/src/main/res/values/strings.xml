@@ -733,4 +733,34 @@
     <string name="local_epub_delete_title">Delete Local Book</string>
     <string name="local_epub_delete_message">Delete "%1$s" and its local cache from the app? The original EPUB file will not be affected.</string>
     <string name="local_epub_delete_confirm">Delete</string>
+    <!-- In-App Plugin Store & Custom Sources -->
+    <string name="plugin_store_title">Plugin &amp; Source Store</string>
+    <string name="plugin_store_builtin_section">Built-in Plugins &amp; Sources</string>
+    <string name="plugin_store_custom_section">Custom Data Sources (JSON)</string>
+    <string name="plugin_store_enabled_hint">Enabled! You can now switch to it in Select Data Source</string>
+    <string name="plugin_store_disabled_hint">Disabled</string>
+    <string name="plugin_store_switch_source_tip">Enable any data source above, then switch to it in Select Data Source.</string>
+    <string name="plugin_store_go_switch">Switch</string>
+    <string name="custom_source_paste_new">Paste / New</string>
+    <string name="custom_source_import_file">Import File</string>
+    <string name="custom_source_import_url">Import URL</string>
+    <string name="custom_source_import_url_desc">Enter an HTTP/HTTPS URL pointing to a custom source JSON file (single source or array).</string>
+    <string name="custom_source_fetch_import">Fetch &amp; Import</string>
+    <string name="custom_source_format_guide">Format &amp; Template</string>
+    <string name="custom_source_view_template">View Template</string>
+    <string name="custom_source_empty_title">No Custom Sources Yet</string>
+    <string name="custom_source_empty_desc">Import a JSON rule file, paste JSON text, or subscribe to a URL. Also auto-adapts basic CSS-selector Legado book sources.</string>
+    <string name="custom_source_edit_title">Edit Custom Source JSON</string>
+    <string name="custom_source_json_placeholder">Paste single JSON object or array here...</string>
+    <string name="custom_source_fill_template">Fill Standard Template</string>
+    <string name="custom_source_save_import">Save &amp; Enable</string>
+    <string name="custom_source_copy_template">Copy Template</string>
+    <string name="custom_source_copied">Copied to clipboard</string>
+    <string name="custom_source_edit">Edit</string>
+    <string name="custom_source_copy">Copy</string>
+    <string name="custom_source_delete_title">Delete Custom Source</string>
+    <string name="custom_source_delete_message">Delete custom data source "%1$s"?</string>
+    <string name="custom_source_deleted">Custom source deleted</string>
+    <string name="custom_source_import_success">Imported %1$d custom source(s)</string>
+    <string name="custom_source_import_failed">Import failed: %1$s</string>
 </resources>

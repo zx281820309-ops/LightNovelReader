@@ -675,4 +675,25 @@
     <string name="key_local_book_sort_size">按 文件大小 排序</string>
     <string name="key_local_book_sort_last_read">按 最后阅读时间 排序</string>
     <string name="key_local_book_sort_chapter_count">按 章节数量 排序</string>
+    <!-- Local EPUB Import -->
+    <string name="local_epub_import_title">导入本地 EPUB</string>
+    <string name="local_epub_pick_single_file">选择单个文件</string>
+    <string name="local_epub_found_count">已识别 %1$d 本 EPUB</string>
+    <string name="local_epub_rescan">重新扫描</string>
+    <string name="local_epub_change_folder">切换文件夹</string>
+    <string name="local_epub_choose_folder_hint">选择一个文件夹，自动识别其中的 EPUB 与封面并一键导入</string>
+    <string name="local_epub_choose_folder">选择文件夹</string>
+    <string name="local_epub_importing_progress">正在导入 %1$d/%2$d：%3$s</string>
+    <string name="local_epub_folder_empty">该文件夹下未找到 EPUB 文件</string>
+    <string name="local_epub_selected_count">已选 %1$d 本</string>
+    <string name="local_epub_deselect_all">取消全选</string>
+    <string name="local_epub_already_imported">已导入</string>
+    <string name="local_epub_import_now">一键导入 (%1$d)</string>
+    <string name="local_epub_import_success_count">已导入 %1$d 本 EPUB</string>
+    <string name="local_epub_import_partial">已导入 %1$d 本，失败 %2$d 本</string>
+    <string name="local_epub_import_single_success">已导入《%1$s》</string>
+    <string name="local_epub_import_failed">EPUB 导入失败，请检查文件是否完整</string>
+    <string name="local_epub_delete_title">删除本地书籍</string>
+    <string name="local_epub_delete_message">确定从应用中删除《%1$s》及其本地缓存？手机上的原始 EPUB 文件不会被删除。</string>
+    <string name="local_epub_delete_confirm">删除</string>
 </resources>

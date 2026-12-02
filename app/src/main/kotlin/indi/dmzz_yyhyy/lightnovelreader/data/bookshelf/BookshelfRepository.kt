@@ -4,6 +4,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.converter.ListConverter
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.dao.BookshelfDao
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.entity.BookshelfEntity
@@ -126,7 +127,9 @@ class BookshelfRepository @Inject constructor(
             lastUpdate = bookInformation.lastUpdated,
             bookshelfIds = listOf(bookshelfId)
         )
-        if (bookshelf.autoCache && bookshelf.allBookIds.contains(bookInformation.id)) {
+        if (bookshelf.autoCache && bookshelf.allBookIds.contains(bookInformation.id) &&
+            !LocalEpubRepository.isLocalEpubId(bookInformation.id)
+        ) {
             val workRequest = OneTimeWorkRequestBuilder<CacheBookWork>()
                 .setInputData(
                     workDataOf(

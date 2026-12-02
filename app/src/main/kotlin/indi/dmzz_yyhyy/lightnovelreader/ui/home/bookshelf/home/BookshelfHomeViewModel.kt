@@ -12,10 +12,15 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import indi.dmzz_yyhyy.lightnovelreader.R
 import indi.dmzz_yyhyy.lightnovelreader.data.book.BookRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.bookshelf.BookshelfRepository
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.work.ImportDataWork
 import indi.dmzz_yyhyy.lightnovelreader.data.work.SaveBookshelfWork
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.nightfish.lightnovelreader.api.book.BookInformation
 import io.nightfish.lightnovelreader.api.book.BookVolumes
 import io.nightfish.lightnovelreader.api.bookshelf.BookshelfBookMetadata
@@ -30,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -37,6 +43,7 @@ class BookshelfHomeViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val bookshelfRepository: BookshelfRepository,
     private val bookRepository: BookRepository,
+    private val localEpubRepository: LocalEpubRepository,
     userDataRepository: UserDataRepository,
     private val workManager: WorkManager,
 ) : ViewModel() {
@@ -62,6 +69,9 @@ class BookshelfHomeViewModel @Inject constructor(
         clearToast = ::clearToast,
     )
     val uiState: BookshelfHomeUiState = _uiState
+    var epubImportState by mutableStateOf(LocalEpubImportUiState())
+        private set
+    private var currentEpubFolderUri: Uri? = null
     private val bookshelfOrderUserData = userDataRepository.intListUserData(UserDataPath.BookshelfOrder.path)
 
     private val bookInfoStateFlows = mutableMapOf<String, StateFlow<BookInformation>>()
@@ -411,5 +421,139 @@ class BookshelfHomeViewModel @Inject constructor(
 
     fun clearToast() {
         _uiState.toast = ""
+    }
+
+    fun openEpubImportSheet() {
+        epubImportState = epubImportState.copy(visible = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            val savedUri = currentEpubFolderUri ?: localEpubRepository.getSavedFolderUri()
+            if (savedUri != null) {
+                scanEpubFolder(savedUri)
+            }
+        }
+    }
+
+    fun dismissEpubImportSheet() {
+        if (epubImportState.isImporting) return
+        epubImportState = epubImportState.copy(visible = false)
+    }
+
+    fun onEpubFolderPicked(treeUri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            localEpubRepository.saveFolderUri(treeUri)
+            scanEpubFolder(treeUri)
+        }
+    }
+
+    fun rescanEpubFolder() {
+        val uri = currentEpubFolderUri ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            scanEpubFolder(uri)
+        }
+    }
+
+    private suspend fun scanEpubFolder(treeUri: Uri) {
+        currentEpubFolderUri = treeUri
+        val folderName = localEpubRepository.getFolderDisplayName(treeUri)
+        withContext(Dispatchers.Main) {
+            epubImportState = epubImportState.copy(
+                folderName = folderName,
+                isScanning = true
+            )
+        }
+        val files = localEpubRepository.scanFolder(treeUri)
+        val defaultSelected = files.filterNot { it.isImported }.map { it.documentId }.toSet()
+        withContext(Dispatchers.Main) {
+            epubImportState = epubImportState.copy(
+                folderName = folderName,
+                isScanning = false,
+                scannedFiles = files,
+                selectedDocIds = defaultSelected
+            )
+        }
+    }
+
+    fun toggleEpubSelect(docId: String) {
+        val next = epubImportState.selectedDocIds.toMutableSet().apply {
+            if (!add(docId)) remove(docId)
+        }
+        epubImportState = epubImportState.copy(selectedDocIds = next)
+    }
+
+    fun toggleEpubSelectAll() {
+        val allIds = epubImportState.scannedFiles.map { it.documentId }.toSet()
+        val next = if (epubImportState.selectedDocIds.size == allIds.size) emptySet() else allIds
+        epubImportState = epubImportState.copy(selectedDocIds = next)
+    }
+
+    fun importSelectedEpubs() {
+        if (epubImportState.isImporting) return
+        val selected = epubImportState.scannedFiles.filter { it.documentId in epubImportState.selectedDocIds }
+        if (selected.isEmpty()) return
+        val shelfId = _uiState.selectedBookshelfId.takeIf { it >= 0 }
+        epubImportState = epubImportState.copy(
+            isImporting = true,
+            importCurrent = 0,
+            importTotal = selected.size,
+            importCurrentName = selected.first().titleHint
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = localEpubRepository.importEpubFiles(selected, shelfId) { cur, total, name ->
+                viewModelScope.launch(Dispatchers.Main) {
+                    epubImportState = epubImportState.copy(
+                        importCurrent = cur,
+                        importTotal = total,
+                        importCurrentName = name
+                    )
+                }
+            }
+            val totalOk = result.importedCount + result.updatedCount
+            val msg = when {
+                totalOk > 0 && result.failedNames.isEmpty() ->
+                    context.getString(R.string.local_epub_import_success_count, totalOk)
+                totalOk > 0 ->
+                    context.getString(R.string.local_epub_import_partial, totalOk, result.failedNames.size)
+                else ->
+                    context.getString(R.string.local_epub_import_failed)
+            }
+            withContext(Dispatchers.Main) {
+                epubImportState = epubImportState.copy(
+                    isImporting = false,
+                    visible = false
+                )
+                _uiState.toast = msg
+            }
+            load()
+        }
+    }
+
+    fun importSingleEpubUri(uri: Uri) {
+        if (epubImportState.isImporting) return
+        val shelfId = _uiState.selectedBookshelfId.takeIf { it >= 0 }
+        epubImportState = epubImportState.copy(
+            isImporting = true,
+            importCurrent = 1,
+            importTotal = 1,
+            importCurrentName = ""
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = localEpubRepository.importSingleUri(uri, shelfId)
+            val msg = result.fold(
+                onSuccess = { (info, _) ->
+                    context.getString(R.string.local_epub_import_single_success, info.title)
+                },
+                onFailure = {
+                    context.getString(R.string.local_epub_import_failed)
+                }
+            )
+            withContext(Dispatchers.Main) {
+                epubImportState = epubImportState.copy(
+                    isImporting = false,
+                    visible = false
+                )
+                _uiState.toast = msg
+            }
+            load()
+        }
     }
 }

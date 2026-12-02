@@ -52,6 +52,10 @@ fun BookshelfHomeScreen(
     init: () -> Unit,
     uiState: BookshelfHomeUiState,
     dataSources: BookshelfHomeDataSources,
+    epubImportState: LocalEpubImportUiState,
+    epubImportActions: LocalEpubImportActions,
+    onEpubFolderPicked: (Uri) -> Unit,
+    onSingleEpubPicked: (Uri) -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -64,6 +68,12 @@ fun BookshelfHomeScreen(
     val saveAllBookshelfLauncher = launcher(uiState.saveAllBookshelfJsonData)
     val saveThisBookshelfLauncher = launcher(uiState.saveBookshelfJsonData)
     val importBookshelfLauncher = launcher(uiState.importBookshelf)
+    val pickEpubFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(onEpubFolderPicked)
+    }
+    val pickSingleEpubLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(onSingleEpubPicked)
+    }
     val listState = remember(uiState.selectedBookshelfId) { androidx.compose.foundation.lazy.LazyListState() }
 
     BackHandler(uiState.selectMode) {
@@ -141,7 +151,8 @@ fun BookshelfHomeScreen(
             },
             onImportBookshelf = {
                 selectBookshelfDataFile(importBookshelfLauncher)
-            }
+            },
+            onImportLocalEpub = epubImportActions.onOpen
         )
 
         BookshelfHomeContent(
@@ -149,6 +160,18 @@ fun BookshelfHomeScreen(
             dataSources = dataSources,
             listState = listState,
             scrollBehavior = scrollBehavior
+        )
+    }
+
+    if (epubImportState.visible) {
+        LocalEpubImportSheet(
+            state = epubImportState,
+            actions = epubImportActions.copy(
+                onPickFolder = { pickEpubFolderLauncher.launch(null) },
+                onPickSingleFile = {
+                    pickSingleEpubLauncher.launch(arrayOf("application/epub+zip", "application/octet-stream", "*/*"))
+                }
+            )
         )
     }
 }

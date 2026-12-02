@@ -51,6 +51,7 @@ fun BookshelfHomeTopBar(
     onSaveThisBookshelf: () -> Unit,
     onSaveAllBookshelf: () -> Unit,
     onImportBookshelf: () -> Unit,
+    onImportLocalEpub: () -> Unit,
 ) {
     val localDensity = LocalDensity.current
     var mainMenuExpanded by remember { mutableStateOf(false) }
@@ -87,6 +88,12 @@ fun BookshelfHomeTopBar(
         actions = {
             when {
                 !uiState.selectMode -> {
+                    IconButton(onClick = onImportLocalEpub) {
+                        Icon(
+                            painter = painterResource(R.drawable.drive_file_move_24px),
+                            contentDescription = stringResource(R.string.local_epub_import_title)
+                        )
+                    }
                     IconButton(onClick = uiState.onCreate) {
                         Icon(
                             painter = painterResource(R.drawable.library_add_24px),
@@ -323,6 +330,19 @@ fun BookshelfHomeTopBar(
                                 },
                                 onClick = {
                                     onImportBookshelf()
+                                    exportImportMenuExpanded = false
+                                    mainMenuExpanded = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.local_epub_import_title),
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                },
+                                onClick = {
+                                    onImportLocalEpub()
                                     exportImportMenuExpanded = false
                                     mainMenuExpanded = false
                                 }

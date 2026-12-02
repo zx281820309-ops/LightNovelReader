@@ -65,7 +65,22 @@ fun NavGraphBuilder.bookshelfHomeDestination(sharedTransitionScope: SharedTransi
                 getBookInfoFlow = bookshelfHomeViewModel::getBookInfoStateFlow,
                 getBookVolumesFlow = bookshelfHomeViewModel::getBookVolumesStateFlow,
                 getBookMetadataFlow = bookshelfHomeViewModel::getBookshelfBookMetadataStateFlow
-            )
+            ),
+            epubImportState = bookshelfHomeViewModel.epubImportState,
+            epubImportActions = remember(bookshelfHomeViewModel) {
+                LocalEpubImportActions(
+                    onOpen = bookshelfHomeViewModel::openEpubImportSheet,
+                    onDismiss = bookshelfHomeViewModel::dismissEpubImportSheet,
+                    onPickFolder = {},
+                    onPickSingleFile = {},
+                    onRescan = bookshelfHomeViewModel::rescanEpubFolder,
+                    onToggleSelect = bookshelfHomeViewModel::toggleEpubSelect,
+                    onToggleSelectAll = bookshelfHomeViewModel::toggleEpubSelectAll,
+                    onImportSelected = bookshelfHomeViewModel::importSelectedEpubs
+                )
+            },
+            onEpubFolderPicked = bookshelfHomeViewModel::onEpubFolderPicked,
+            onSingleEpubPicked = bookshelfHomeViewModel::importSingleEpubUri
         )
     }
 

@@ -8,6 +8,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import indi.dmzz_yyhyy.lightnovelreader.data.bookshelf.BookshelfRepository
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.local.LocalBookDataSource
 import indi.dmzz_yyhyy.lightnovelreader.data.text.TextProcessingRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.web.WebBookDataSourceProvider
@@ -53,6 +54,10 @@ class BookRepository @Inject constructor(
     ) =
         withContext(Dispatchers.IO) {
             textProcessingRepository.coroutineProcessBookInformation {
+                if (LocalEpubRepository.isLocalEpubId(id)) {
+                    return@coroutineProcessBookInformation localBookDataSource.getBookInformation(id)
+                        ?: MutableBookInformation.empty().apply { this.id = id }
+                }
                 val webChapterContent = priority.get().getBookInformation(id)
                 if (!webChapterContent.isEmpty()) {
                     localBookDataSource.updateBookInformation(webChapterContent)
@@ -71,7 +76,10 @@ class BookRepository @Inject constructor(
             val bookInformation = MutableBookInformation.empty()
             bookInformation.id = id
             coroutineScope.launch(Dispatchers.IO) {
-                localBookDataSource.getBookInformation(id)?.let(bookInformation::update)
+                localBookDataSource.getBookInformation(id)?.let {
+                    bookInformation.update(textProcessingRepository.processBookInformation { it })
+                }
+                if (LocalEpubRepository.isLocalEpubId(id)) return@launch
                 priority.get().getBookInformation(id).let { webInfo ->
                     if (!webInfo.isEmpty()) {
                         localBookDataSource.updateBookInformation(webInfo)
@@ -90,6 +98,7 @@ class BookRepository @Inject constructor(
     ): Flow<BookInformation> = flow {
         val local = localBookDataSource.getBookInformation(id) ?: BookInformation.empty(id)
         emit(local)
+        if (LocalEpubRepository.isLocalEpubId(id)) return@flow
         val remote = priority.get().getBookInformation(id)
         if (remote.isEmpty()) return@flow
         localBookDataSource.updateBookInformation(remote)
@@ -111,6 +120,7 @@ class BookRepository @Inject constructor(
     ): Flow<BookVolumes> = flow {
         val local = localBookDataSource.getBookVolumes(id) ?: BookVolumes.empty(id)
         emit(local)
+        if (LocalEpubRepository.isLocalEpubId(id)) return@flow
         val remote = priority.get().getBookVolumes(id)
         if (remote.isEmpty()) return@flow
         localBookDataSource.updateBookVolumes(remote)
@@ -136,6 +146,7 @@ class BookRepository @Inject constructor(
                                 .content
                         })
                 }
+                if (LocalEpubRepository.isLocalEpubId(bookId)) return@launch
                 priority.get().getChapterContent(chapterId, bookId).let {
                     if (it.isEmpty()) return@launch
                     localBookDataSource.updateChapterContent(it)
@@ -157,6 +168,10 @@ class BookRepository @Inject constructor(
     ): ChapterContent =
         withContext(Dispatchers.IO) {
             textProcessingRepository.coroutineProcessChapterContent(bookId) {
+                if (LocalEpubRepository.isLocalEpubId(bookId)) {
+                    return@coroutineProcessChapterContent localBookDataSource.getChapterContent(chapterId)
+                        ?: MutableChapterContent.empty().apply { id = chapterId }
+                }
                 val webChapterContent = priority.get().getChapterContent(chapterId, bookId)
                 if (!webChapterContent.isEmpty()) {
                     localBookDataSource.updateChapterContent(webChapterContent)
@@ -174,6 +189,7 @@ class BookRepository @Inject constructor(
         val localChapter = localBookDataSource.getChapterContent(chapterId) ?: MutableChapterContent.empty()
                 .apply { id = chapterId }
         emit(localChapter)
+        if (LocalEpubRepository.isLocalEpubId(bookId)) return@flow
         val remoteChapter = priority.get().getChapterContent(
             chapterId = chapterId,
             bookId = bookId

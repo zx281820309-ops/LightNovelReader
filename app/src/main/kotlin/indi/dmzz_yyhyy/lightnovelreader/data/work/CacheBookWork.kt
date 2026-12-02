@@ -18,6 +18,7 @@ import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadProgressRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadStage
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadType
 import indi.dmzz_yyhyy.lightnovelreader.data.download.MutableDownloadItem
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.local.LocalBookDataSource
 import indi.dmzz_yyhyy.lightnovelreader.data.web.WebBookDataSourceProvider
 import io.nightfish.lightnovelreader.api.book.ChapterContent
@@ -135,6 +136,7 @@ class CacheBookWork @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         val bookId = inputData.getString("bookId") ?: return Result.failure()
+        if (LocalEpubRepository.isLocalEpubId(bookId)) return Result.success()
         createNotificationChannel()
         notificationId = ofId(bookId).hashCode()
         if (bookId.isBlank()) return Result.failure()

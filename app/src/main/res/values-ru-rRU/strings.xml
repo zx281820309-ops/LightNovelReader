@@ -661,4 +661,25 @@
     <string name="key_local_book_sort_size">Sort by size</string>
     <string name="key_local_book_sort_last_read">Sort by last read</string>
     <string name="key_local_book_sort_chapter_count">Sort by chapter count</string>
+    <!-- Local EPUB Import -->
+    <string name="local_epub_import_title">Import Local EPUB</string>
+    <string name="local_epub_pick_single_file">Single File</string>
+    <string name="local_epub_found_count">Found %1$d EPUB file(s)</string>
+    <string name="local_epub_rescan">Rescan</string>
+    <string name="local_epub_change_folder">Change</string>
+    <string name="local_epub_choose_folder_hint">Select a folder to scan and import EPUB files automatically</string>
+    <string name="local_epub_choose_folder">Choose Folder</string>
+    <string name="local_epub_importing_progress">Importing %1$d/%2$d: %3$s</string>
+    <string name="local_epub_folder_empty">No EPUB files found in this folder</string>
+    <string name="local_epub_selected_count">Selected %1$d book(s)</string>
+    <string name="local_epub_deselect_all">Deselect All</string>
+    <string name="local_epub_already_imported">Imported</string>
+    <string name="local_epub_import_now">Import (%1$d)</string>
+    <string name="local_epub_import_success_count">Imported %1$d EPUB book(s)</string>
+    <string name="local_epub_import_partial">Imported %1$d, failed %2$d</string>
+    <string name="local_epub_import_single_success">Imported "%1$s"</string>
+    <string name="local_epub_import_failed">EPUB import failed, please check the file</string>
+    <string name="local_epub_delete_title">Delete Local Book</string>
+    <string name="local_epub_delete_message">Delete "%1$s" and its local cache from the app? The original EPUB file will not be affected.</string>
+    <string name="local_epub_delete_confirm">Delete</string>
 </resources>

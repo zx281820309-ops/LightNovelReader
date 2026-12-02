@@ -19,11 +19,13 @@ import indi.dmzz_yyhyy.lightnovelreader.data.book.BookRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.bookshelf.BookshelfRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadProgressRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadType
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.work.ExportBookToEPUBWork
 import io.nightfish.lightnovelreader.api.web.WebDataSourcePriority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -31,6 +33,7 @@ class DetailViewModel @Inject constructor(
     private val bookRepository: BookRepository,
     private val bookshelfRepository: BookshelfRepository,
     private val downloadProgressRepository: DownloadProgressRepository,
+    private val localEpubRepository: LocalEpubRepository,
     private val workManager: WorkManager
 ) : ViewModel() {
     private val _uiState = MutableDetailUiState()
@@ -98,7 +101,18 @@ class DetailViewModel @Inject constructor(
 
     fun onClickTag(tag: String) {
         if (navController == null) return
+        if (LocalEpubRepository.isLocalEpubId(_uiState.bookInformation.id)) return
         bookRepository.progressBookTagClick(tag, navController!!)
+    }
+
+    fun deleteLocalBook(bookId: String, onDeleted: () -> Unit) {
+        if (!LocalEpubRepository.isLocalEpubId(bookId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            localEpubRepository.deleteLocalEpub(bookId)
+            withContext(Dispatchers.Main) {
+                onDeleted()
+            }
+        }
     }
 
 

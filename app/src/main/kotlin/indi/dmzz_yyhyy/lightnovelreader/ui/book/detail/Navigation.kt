@@ -136,7 +136,12 @@ fun NavGraphBuilder.bookDetailDestination() {
             requestAddBookToBookshelf = navController::navigateToAddBookToBookshelfDialog,
             onClickTag = viewModel::onClickTag,
             onClickCover = navController::navigateToImageViewerDialog,
-            onClickMarkAsRead = { navController.navigateToMarkAllChaptersAsReadDialog(viewModel.uiState.bookInformation.id) }
+            onClickMarkAsRead = { navController.navigateToMarkAllChaptersAsReadDialog(viewModel.uiState.bookInformation.id) },
+            onClickDeleteLocalBook = {
+                viewModel.deleteLocalBook(bookId) {
+                    navController.popBackStackIfResumed()
+                }
+            }
         )
     }
 }

@@ -664,4 +664,25 @@
     <string name="key_local_book_sort_size">以大小排序</string>
     <string name="key_local_book_sort_last_read">以最後閱讀時間排序</string>
     <string name="key_local_book_sort_chapter_count">以章節數量排序</string>
+    <!-- Local EPUB Import -->
+    <string name="local_epub_import_title">匯入本地 EPUB</string>
+    <string name="local_epub_pick_single_file">選擇單個檔案</string>
+    <string name="local_epub_found_count">已識別 %1$d 本 EPUB</string>
+    <string name="local_epub_rescan">重新掃描</string>
+    <string name="local_epub_change_folder">切換資料夾</string>
+    <string name="local_epub_choose_folder_hint">選擇一個資料夾，自動識別其中的 EPUB 與封面並一鍵匯入</string>
+    <string name="local_epub_choose_folder">選擇資料夾</string>
+    <string name="local_epub_importing_progress">正在匯入 %1$d/%2$d：%3$s</string>
+    <string name="local_epub_folder_empty">該資料夾下未找到 EPUB 檔案</string>
+    <string name="local_epub_selected_count">已選 %1$d 本</string>
+    <string name="local_epub_deselect_all">取消全選</string>
+    <string name="local_epub_already_imported">已匯入</string>
+    <string name="local_epub_import_now">一鍵匯入 (%1$d)</string>
+    <string name="local_epub_import_success_count">已匯入 %1$d 本 EPUB</string>
+    <string name="local_epub_import_partial">已匯入 %1$d 本，失敗 %2$d 本</string>
+    <string name="local_epub_import_single_success">已匯入《%1$s》</string>
+    <string name="local_epub_import_failed">EPUB 匯入失敗，請檢查檔案是否完整</string>
+    <string name="local_epub_delete_title">刪除本地書籍</string>
+    <string name="local_epub_delete_message">確定從應用程式中刪除《%1$s》及其本地快取？手機上的原始 EPUB 檔案不會被刪除。</string>
+    <string name="local_epub_delete_confirm">刪除</string>
 </resources>

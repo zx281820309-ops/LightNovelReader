@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -93,6 +94,7 @@ import com.valentinilk.shimmer.shimmer
 import indi.dmzz_yyhyy.lightnovelreader.R
 import indi.dmzz_yyhyy.lightnovelreader.data.book.get
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadItem
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.Cover
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.LnrSnackbar
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.Loading
@@ -125,7 +127,8 @@ fun DetailScreen(
     requestAddBookToBookshelf: (String) -> Unit,
     onClickTag: (String) -> Unit,
     onClickCover: (Uri) -> Unit,
-    onClickMarkAsRead: () -> Unit
+    onClickMarkAsRead: () -> Unit,
+    onClickDeleteLocalBook: (() -> Unit)? = null
 ) {
     val navController = LocalNavController.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -136,7 +139,9 @@ fun DetailScreen(
 
     var showExportBottomSheet by remember { mutableStateOf(false) }
     var showInfoBottomSheet by remember { mutableStateOf(false) }
+    var showDeleteLocalDialog by remember { mutableStateOf(false) }
     var exportSettings by remember { mutableStateOf(ExportSettings()) }
+    val isLocalEpub = LocalEpubRepository.isLocalEpubId(uiState.bookInformation.id)
 
     val lazyListState = rememberLazyListState()
     val volumesEmpty = uiState.bookVolumes.volumes.isEmpty()
@@ -245,6 +250,9 @@ fun DetailScreen(
                     )
                 },
                 onClickMarkAsRead = onClickMarkAsRead,
+                onClickDeleteLocalBook = if (isLocalEpub && onClickDeleteLocalBook != null) {
+                    { showDeleteLocalDialog = true }
+                } else null,
                 scrollBehavior = scrollBehavior,
                 isCollapsed = isCollapsed
             )
@@ -294,6 +302,31 @@ fun DetailScreen(
                 bookVolumes = uiState.bookVolumes,
                 sheetState = infoBottomSheetState,
                 onDismissRequest = { showInfoBottomSheet = false }
+            )
+        }
+        if (showDeleteLocalDialog && onClickDeleteLocalBook != null) {
+            AlertDialog(
+                onDismissRequest = { showDeleteLocalDialog = false },
+                title = { Text(stringResource(R.string.local_epub_delete_title)) },
+                text = { Text(stringResource(R.string.local_epub_delete_message, uiState.bookInformation.title)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteLocalDialog = false
+                            onClickDeleteLocalBook()
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.local_epub_delete_confirm),
+                            color = colorScheme.error
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteLocalDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
             )
         }
 
@@ -557,6 +590,7 @@ private fun TopBar(
     onClickExport: () -> Unit,
     onClickTextFormatting: () -> Unit,
     onClickMarkAsRead: () -> Unit,
+    onClickDeleteLocalBook: (() -> Unit)?,
     scrollBehavior: TopAppBarScrollBehavior,
     isCollapsed: Boolean
 ) {
@@ -617,7 +651,8 @@ private fun TopBar(
                     volumesEmpty = volumesEmpty,
                     onClickExport = onClickExport,
                     onClickTextFormatting = onClickTextFormatting,
-                    onClickMarkAsRead = onClickMarkAsRead
+                    onClickMarkAsRead = onClickMarkAsRead,
+                    onClickDeleteLocalBook = onClickDeleteLocalBook
                 )
             },
             scrollBehavior = scrollBehavior
@@ -651,7 +686,8 @@ private fun TopBarActions(
     volumesEmpty: Boolean,
     onClickExport: () -> Unit,
     onClickTextFormatting: () -> Unit,
-    onClickMarkAsRead: () -> Unit
+    onClickMarkAsRead: () -> Unit,
+    onClickDeleteLocalBook: (() -> Unit)?
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -662,7 +698,7 @@ private fun TopBarActions(
         Icon(painterResource(id = R.drawable.find_replace_24px), contentDescription = "formatting")
     }
     Box {
-        IconButton(enabled = !volumesEmpty, onClick = { menuExpanded = true }) {
+        IconButton(enabled = !volumesEmpty || onClickDeleteLocalBook != null, onClick = { menuExpanded = true }) {
             Icon(painterResource(id = R.drawable.more_vert_24px), contentDescription = "more")
         }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
@@ -673,6 +709,21 @@ private fun TopBarActions(
                     onClickMarkAsRead()
                 }
             )
+            if (onClickDeleteLocalBook != null) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.local_epub_delete_title),
+                            style = typography.bodyLarge,
+                            color = colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onClickDeleteLocalBook()
+                    }
+                )
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ import indi.dmzz_yyhyy.lightnovelreader.data.book.BookRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadItem
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadProgressRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadType
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.LightNovelReaderDatabase
 import indi.dmzz_yyhyy.lightnovelreader.data.storage.StorageUsageRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.storage.StorageUsageSnapshot
@@ -32,6 +33,7 @@ class BookManagerViewModel @Inject constructor(
     private val downloadProgressRepository: DownloadProgressRepository,
     private val database: LightNovelReaderDatabase,
     private val storageUsageRepository: StorageUsageRepository,
+    private val localEpubRepository: LocalEpubRepository,
     val workManager: WorkManager
 ) : ViewModel() {
     val downloadItemIdList get() = downloadProgressRepository.downloadItemIdList
@@ -164,9 +166,12 @@ class BookManagerViewModel @Inject constructor(
         database.runInTransaction {
             if (chapterIds.isNotEmpty()) {
                 database.chapterContentDao().deleteByIds(chapterIds)
+                database.bookVolumesDao().deleteChapterInformationByIds(chapterIds)
             }
+            database.bookVolumesDao().deleteByBookIds(ids)
             database.bookInformationDao().deleteByIds(ids)
         }
+        ids.filter(LocalEpubRepository::isLocalEpubId).forEach(localEpubRepository::deleteLocalEpubAssets)
         storageUsageRepository.invalidateSnapshot()
         withContext(Dispatchers.Main) {
             localBookManagerUiState.isDeleting = false

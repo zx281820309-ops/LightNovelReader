@@ -1,7 +1,9 @@
 package indi.dmzz_yyhyy.lightnovelreader.ui.home.bookshelf.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -218,16 +220,20 @@ internal fun BookshelfHomeContent(
             state = listState
         ) {
             if (updatedIds.isNotEmpty()) {
-                stickyHeader {
+                stickyHeader(key = "header_updated") {
                     CollapseHeader(
+                        modifier = Modifier.animateItem(),
                         icon = painterResource(R.drawable.autorenew_24px),
                         title = stringResource(R.string.bookshelf_group_title_updated, updatedIds.size),
                         expanded = uiState.updatedExpanded,
                         onToggleExpand = { uiState.updatedExpanded = !uiState.updatedExpanded }
                     )
                 }
-                if (uiState.updatedExpanded) {
-                    items(updatedIds, key = { "updated_$it" }, contentType = { "book_card" }) { id ->
+                items(updatedIds, key = { "updated_$it" }, contentType = { "book_card" }) { id ->
+                    CollapsibleBookItem(
+                        visible = uiState.updatedExpanded,
+                        modifier = Modifier.animateItem()
+                    ) {
                         val info = bookInfoMap[id] ?: BookInformation.empty(id)
                         val volumesFlow = remember(id) { dataSources.getBookVolumesFlow(id) }
                         val volumes by volumesFlow.collectAsStateWithLifecycle()
@@ -257,16 +263,20 @@ internal fun BookshelfHomeContent(
             }
 
             if (pinnedIds.isNotEmpty()) {
-                stickyHeader {
+                stickyHeader(key = "header_pinned") {
                     CollapseHeader(
+                        modifier = Modifier.animateItem(),
                         icon = painterResource(R.drawable.keep_24px),
                         title = stringResource(R.string.bookshelf_group_title_pinned, pinnedIds.size),
                         expanded = uiState.pinnedExpanded,
                         onToggleExpand = { uiState.pinnedExpanded = !uiState.pinnedExpanded }
                     )
                 }
-                if (uiState.pinnedExpanded) {
-                    items(pinnedIds, key = { "pinned_$it" }, contentType = { "book_card" }) { id ->
+                items(pinnedIds, key = { "pinned_$it" }, contentType = { "book_card" }) { id ->
+                    CollapsibleBookItem(
+                        visible = uiState.pinnedExpanded,
+                        modifier = Modifier.animateItem()
+                    ) {
                         val info = bookInfoMap[id] ?: BookInformation.empty(id)
                         BookshelfBookCard(
                             id = id,
@@ -285,16 +295,20 @@ internal fun BookshelfHomeContent(
             }
 
             if (visibleAllIds.isNotEmpty()) {
-                stickyHeader {
+                stickyHeader(key = "header_all") {
                     CollapseHeader(
+                        modifier = Modifier.animateItem(),
                         icon = painterResource(R.drawable.outline_bookmark_24px),
                         title = stringResource(R.string.bookshelf_group_title_all, visibleAllIds.size),
                         expanded = uiState.allExpanded,
                         onToggleExpand = { uiState.allExpanded = !uiState.allExpanded }
                     )
                 }
-                if (uiState.allExpanded) {
-                    items(visibleAllIds, key = { "book_$it" }, contentType = { "book_card" }) { id ->
+                items(visibleAllIds, key = { "book_$it" }, contentType = { "book_card" }) { id ->
+                    CollapsibleBookItem(
+                        visible = uiState.allExpanded,
+                        modifier = Modifier.animateItem()
+                    ) {
                         val info = bookInfoMap[id] ?: BookInformation.empty(id)
                         BookshelfBookCard(
                             id = id,
@@ -309,10 +323,15 @@ internal fun BookshelfHomeContent(
                             onLongPress = onLongPress
                         )
                     }
-                    item {
-                        Box(
+                }
+                item(key = "footer_all") {
+                    CollapsibleBookItem(
+                        visible = uiState.allExpanded,
+                        modifier = Modifier.animateItem()
+                    ) {
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
                                 modifier = Modifier.padding(vertical = 18.dp),
@@ -321,8 +340,8 @@ internal fun BookshelfHomeContent(
                                 fontWeight = FontWeight.W600,
                                 color = MaterialTheme.colorScheme.outline
                             )
+                            Spacer(Modifier.height(20.dp))
                         }
-                        Spacer(Modifier.height(20.dp))
                     }
                 }
             }
@@ -366,13 +385,37 @@ private fun BookshelfBookCard(
 }
 
 @Composable
+private fun CollapsibleBookItem(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = expandVertically(
+            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+            expandFrom = Alignment.Top
+        ) + fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)),
+        exit = shrinkVertically(
+            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            shrinkTowards = Alignment.Top
+        ) + fadeOut(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing))
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun CollapseHeader(
+    modifier: Modifier = Modifier,
     icon: androidx.compose.ui.graphics.painter.Painter,
     title: String,
     expanded: Boolean,
     onToggleExpand: () -> Unit
 ) {
     Surface(
+        modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shadowElevation = 0.dp
     ) {
@@ -407,7 +450,11 @@ private fun CollapseHeader(
                     fontWeight = FontWeight.W600,
                     modifier = Modifier.weight(1f)
                 )
-                val rotation by animateFloatAsState(if (expanded) 0f else 180f)
+                val rotation by animateFloatAsState(
+                    targetValue = if (expanded) 0f else 180f,
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    label = "collapseArrowRotation"
+                )
                 Icon(
                     modifier = Modifier
                         .rotate(rotation)

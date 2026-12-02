@@ -71,7 +71,10 @@ class BookshelfHomeViewModel @Inject constructor(
     val uiState: BookshelfHomeUiState = _uiState
     var epubImportState by mutableStateOf(LocalEpubImportUiState())
         private set
+    var epubMergeState by mutableStateOf(LocalEpubMergeUiState())
+        private set
     private var currentEpubFolderUri: Uri? = null
+    private var mergeCheckedThisSession = false
     private val bookshelfOrderUserData = userDataRepository.intListUserData(UserDataPath.BookshelfOrder.path)
 
     private val bookInfoStateFlows = mutableMapOf<String, StateFlow<BookInformation>>()
@@ -90,6 +93,10 @@ class BookshelfHomeViewModel @Inject constructor(
                 _uiState.bookshelfList.getOrNull(0)?.let {
                     changePage(it.id)
                 }
+            if (!mergeCheckedThisSession) {
+                mergeCheckedThisSession = true
+                checkMergeableSeries(ignoreSuppression = false)
+            }
         }
     }
 
@@ -524,6 +531,9 @@ class BookshelfHomeViewModel @Inject constructor(
                 _uiState.toast = msg
             }
             load()
+            if (totalOk > 0) {
+                checkMergeableSeries(ignoreSuppression = false)
+            }
         }
     }
 
@@ -554,6 +564,81 @@ class BookshelfHomeViewModel @Inject constructor(
                 _uiState.toast = msg
             }
             load()
+            if (result.isSuccess) {
+                checkMergeableSeries(ignoreSuppression = false)
+            }
+        }
+    }
+
+    fun manualCheckMergeSeries() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val groups = localEpubRepository.detectMergeableGroups()
+            withContext(Dispatchers.Main) {
+                epubImportState = epubImportState.copy(visible = false)
+                if (groups.isEmpty()) {
+                    _uiState.toast = context.getString(R.string.local_epub_merge_none_found)
+                } else {
+                    epubMergeState = LocalEpubMergeUiState(groups = groups)
+                }
+            }
+        }
+    }
+
+    private suspend fun checkMergeableSeries(ignoreSuppression: Boolean) {
+        if (!ignoreSuppression && localEpubRepository.isMergePromptSuppressed()) return
+        val groups = localEpubRepository.detectMergeableGroups()
+        if (groups.isNotEmpty()) {
+            withContext(Dispatchers.Main) {
+                if (!epubMergeState.isMerging) {
+                    epubMergeState = LocalEpubMergeUiState(groups = groups)
+                }
+            }
+        }
+    }
+
+    fun confirmMergeSeries(dontAskAgain: Boolean) {
+        if (epubMergeState.isMerging) return
+        val groups = epubMergeState.groups
+        if (groups.isEmpty()) return
+        epubMergeState = epubMergeState.copy(
+            isMerging = true,
+            mergeCurrent = 0,
+            mergeTotal = groups.size,
+            mergeCurrentTitle = groups.first().displayTitle
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            if (dontAskAgain) {
+                localEpubRepository.setMergePromptSuppressed(true)
+            }
+            val affectedIds = localEpubRepository.mergeSeriesGroups(groups) { cur, total, title ->
+                viewModelScope.launch(Dispatchers.Main) {
+                    epubMergeState = epubMergeState.copy(
+                        mergeCurrent = cur,
+                        mergeTotal = total,
+                        mergeCurrentTitle = title
+                    )
+                }
+            }
+            withContext(Dispatchers.Main) {
+                affectedIds.forEach { bid ->
+                    bookInfoStateFlows.remove(bid)
+                    bookVolumesStateFlows.remove(bid)
+                    bookMetadataStateFlows.remove(bid)
+                }
+                epubMergeState = LocalEpubMergeUiState()
+                _uiState.toast = context.getString(R.string.local_epub_merge_success, groups.size)
+            }
+            load()
+        }
+    }
+
+    fun dismissMergePrompt(dontAskAgain: Boolean) {
+        if (epubMergeState.isMerging) return
+        epubMergeState = LocalEpubMergeUiState()
+        if (dontAskAgain) {
+            viewModelScope.launch(Dispatchers.IO) {
+                localEpubRepository.setMergePromptSuppressed(true)
+            }
         }
     }
 }

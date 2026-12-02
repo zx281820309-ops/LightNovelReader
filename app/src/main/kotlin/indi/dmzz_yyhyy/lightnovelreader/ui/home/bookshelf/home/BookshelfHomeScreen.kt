@@ -54,6 +54,9 @@ fun BookshelfHomeScreen(
     dataSources: BookshelfHomeDataSources,
     epubImportState: LocalEpubImportUiState,
     epubImportActions: LocalEpubImportActions,
+    epubMergeState: LocalEpubMergeUiState,
+    onConfirmMergeSeries: (Boolean) -> Unit,
+    onDismissMergeSeries: (Boolean) -> Unit,
     onEpubFolderPicked: (Uri) -> Unit,
     onSingleEpubPicked: (Uri) -> Unit,
 ) {
@@ -172,6 +175,14 @@ fun BookshelfHomeScreen(
                     pickSingleEpubLauncher.launch(arrayOf("application/epub+zip", "application/octet-stream", "*/*"))
                 }
             )
+        )
+    }
+
+    if (epubMergeState.groups.isNotEmpty()) {
+        LocalEpubMergeDialog(
+            state = epubMergeState,
+            onConfirm = onConfirmMergeSeries,
+            onDismiss = onDismissMergeSeries
         )
     }
 }

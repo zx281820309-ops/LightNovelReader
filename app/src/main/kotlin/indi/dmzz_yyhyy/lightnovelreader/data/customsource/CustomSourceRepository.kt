@@ -33,7 +33,8 @@ data class BuiltInStorePlugin(
 @Serializable
 private data class CustomSourceStorage(
     val enabledBuiltIns: Set<String> = emptySet(),
-    val sources: List<CustomSourceRule> = emptyList()
+    val sources: List<CustomSourceRule> = emptyList(),
+    val hideSwitchSourceTip: Boolean = false
 )
 
 @Singleton
@@ -90,6 +91,9 @@ class CustomSourceRepository @Inject constructor(
     private val _enabledBuiltIns = MutableStateFlow<Set<String>>(emptySet())
     val enabledBuiltIns: StateFlow<Set<String>> = _enabledBuiltIns.asStateFlow()
 
+    private val _hideSwitchSourceTip = MutableStateFlow(false)
+    val hideSwitchSourceTip: StateFlow<Boolean> = _hideSwitchSourceTip.asStateFlow()
+
     private var initialized = false
 
     @Synchronized
@@ -97,12 +101,19 @@ class CustomSourceRepository @Inject constructor(
         val loaded = readStorage()
         _enabledBuiltIns.value = loaded.enabledBuiltIns
         _customSources.value = loaded.sources
+        _hideSwitchSourceTip.value = loaded.hideSwitchSourceTip
         initialized = true
 
         if (SyosetuWebBookDataSource.PLUGIN_ID in loaded.enabledBuiltIns) {
             registerSyosetu()
         }
         loaded.sources.filter { it.enabled }.forEach(::registerCustomSource)
+    }
+
+    suspend fun setHideSwitchSourceTip(hide: Boolean) = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        _hideSwitchSourceTip.value = hide
+        saveStorage()
     }
 
     suspend fun toggleBuiltInPlugin(pluginId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
@@ -239,7 +250,8 @@ class CustomSourceRepository @Inject constructor(
         runCatching {
             val payload = CustomSourceStorage(
                 enabledBuiltIns = _enabledBuiltIns.value,
-                sources = _customSources.value
+                sources = _customSources.value,
+                hideSwitchSourceTip = _hideSwitchSourceTip.value
             )
             storageFile.writeText(CustomSourceParser.json.encodeToString(payload))
         }.onFailure {

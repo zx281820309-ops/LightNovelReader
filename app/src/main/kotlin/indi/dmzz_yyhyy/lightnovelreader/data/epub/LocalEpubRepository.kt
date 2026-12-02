@@ -8,16 +8,36 @@ import android.provider.OpenableColumns
 import dagger.hilt.android.qualifiers.ApplicationContext
 import indi.dmzz_yyhyy.lightnovelreader.data.bookshelf.BookshelfRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.LightNovelReaderDatabase
+import indi.dmzz_yyhyy.lightnovelreader.data.local.room.converter.ListConverter
 import indi.dmzz_yyhyy.lightnovelreader.data.storage.StorageUsageRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.userdata.UserDataRepository
 import io.nightfish.lightnovelreader.api.book.BookInformation
+import io.nightfish.lightnovelreader.api.book.BookVolumes
+import io.nightfish.lightnovelreader.api.book.ChapterContent
+import io.nightfish.lightnovelreader.api.book.ChapterInformation
+import io.nightfish.lightnovelreader.api.book.MutableBookInformation
+import io.nightfish.lightnovelreader.api.book.MutableChapterContent
+import io.nightfish.lightnovelreader.api.book.Volume
+import io.nightfish.lightnovelreader.api.book.WordCount
+import io.nightfish.lightnovelreader.api.content.component.ImageComponentData
 import io.nightfish.lightnovelreader.api.userdata.UserDataPath
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.File
 import java.security.MessageDigest
+import java.time.LocalDateTime
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,6 +75,7 @@ class LocalEpubRepository @Inject constructor(
         private const val ASSETS_DIR_NAME = "local_epub"
         private const val FOLDER_URI_KEY = "local_epub.folder_uri"
         private const val IMPORTED_INDEX_KEY = "local_epub.imported_index"
+        private const val SUPPRESS_MERGE_PROMPT_KEY = "local_epub.suppress_merge_prompt"
         private const val MAX_SCAN_DEPTH = 4
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif")
 
@@ -63,6 +84,7 @@ class LocalEpubRepository @Inject constructor(
 
     private val folderUriUserData = userDataRepository.uriUserData(FOLDER_URI_KEY)
     private val importedIndexUserData = userDataRepository.stringUserData(IMPORTED_INDEX_KEY)
+    private val suppressMergePromptUserData = userDataRepository.booleanUserData(SUPPRESS_MERGE_PROMPT_KEY)
     private val readingBooksUserData = userDataRepository.stringListUserData(UserDataPath.ReadingBooks.path)
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -336,6 +358,344 @@ class LocalEpubRepository @Inject constructor(
         if (!isLocalEpubId(bookId)) return
         val dir = assetsDirFor(bookId)
         if (dir.exists()) dir.deleteRecursively()
+    }
+
+    suspend fun isMergePromptSuppressed(): Boolean = withContext(Dispatchers.IO) {
+        suppressMergePromptUserData.getOrDefault(false)
+    }
+
+    suspend fun setMergePromptSuppressed(suppressed: Boolean) = withContext(Dispatchers.IO) {
+        suppressMergePromptUserData.set(suppressed)
+    }
+
+    suspend fun detectMergeableGroups(): List<MergeableEpubGroup> = withContext(Dispatchers.IO) {
+        val localBooks = database.bookInformationDao().getAllEntities()
+            .filter { isLocalEpubId(it.id) }
+            .map { entity ->
+                MutableBookInformation(
+                    id = entity.id,
+                    title = entity.title,
+                    subtitle = entity.subtitle,
+                    coverUrl = entity.coverUri,
+                    author = entity.author,
+                    description = entity.description,
+                    tags = entity.tags,
+                    publishingHouse = entity.publishingHouse,
+                    wordCount = entity.wordCount,
+                    lastUpdated = entity.lastUpdated,
+                    isComplete = entity.isComplete
+                )
+            }
+        EpubSeriesMerger.detectMergeableGroups(localBooks)
+    }
+
+    suspend fun mergeSeriesGroups(
+        groups: List<MergeableEpubGroup>,
+        onProgress: (current: Int, total: Int, title: String) -> Unit = { _, _, _ -> }
+    ): Set<String> = withContext(Dispatchers.IO) {
+        val affectedIds = linkedSetOf<String>()
+        groups.forEachIndexed { idx, group ->
+            onProgress(idx + 1, groups.size, group.displayTitle)
+            runCatching {
+                affectedIds.addAll(mergeSingleGroup(group))
+            }
+        }
+        storageUsageRepository.invalidateSnapshot()
+        affectedIds
+    }
+
+    private suspend fun mergeSingleGroup(group: MergeableEpubGroup): Set<String> {
+        val candidates = group.candidates
+        if (candidates.size < 2) return emptySet()
+
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(group.seriesKey.toByteArray(Charsets.UTF_8))
+        val hashHex = digest.take(8).joinToString("") { "%02x".format(it) }
+        val mergedBookId = candidates.firstOrNull { it.isAlreadyMerged }?.bookId
+            ?: "${EpubSeriesMerger.SERIES_BOOK_ID_PREFIX}$hashHex"
+
+        val mergedAssetsDir = assetsDirFor(mergedBookId).apply { mkdirs() }
+        val migratedAssetsCache = mutableMapOf<String, Uri>()
+        var assetSeq = 0
+        val stamp = System.currentTimeMillis().toString(36)
+
+        fun migrateAssetUri(uri: Uri, prefix: String): Uri {
+            if (uri == Uri.EMPTY || !uri.scheme.equals("file", ignoreCase = true)) return uri
+            val path = uri.path ?: return uri
+            migratedAssetsCache[path]?.let { return it }
+            val src = File(path)
+            if (!src.exists() || !src.isFile) return uri
+            val targetCanonical = runCatching { mergedAssetsDir.canonicalPath }.getOrDefault(mergedAssetsDir.absolutePath)
+            val srcCanonical = runCatching { src.canonicalPath }.getOrDefault(src.absolutePath)
+            if (srcCanonical.startsWith("$targetCanonical/")) {
+                return uri.also { migratedAssetsCache[path] = it }
+            }
+            val ext = src.extension.ifBlank { "jpg" }
+            val dst = File(mergedAssetsDir, "${prefix}_${stamp}_${assetSeq++}.$ext")
+            src.copyTo(dst, overwrite = true)
+            return Uri.fromFile(dst).also { migratedAssetsCache[path] = it }
+        }
+
+        val bookInfos = candidates.mapNotNull { cand ->
+            database.bookInformationDao().get(cand.bookId)?.let { cand to it }
+        }
+        if (bookInfos.size < 2) return emptySet()
+
+        val oldIds = bookInfos.map { it.first.bookId }
+        val oldIdsToRemove = oldIds.filterNot { it == mergedBookId }
+        val allOldChapterIds = mutableListOf<String>()
+
+        data class BuiltChapter(
+            val id: String,
+            val title: String,
+            val content: JsonObject
+        )
+
+        val mergedVolumes = mutableListOf<Volume>()
+        val flatChapters = mutableListOf<BuiltChapter>()
+        val oldToNewChapterId = mutableMapOf<String, String>()
+        var chapterSeq = 0
+        var volumeSeq = 0
+
+        bookInfos.forEachIndexed { bookIdx, (cand, _) ->
+            val oldVolumes = database.bookVolumesDao().getBookVolumes(cand.bookId) ?: return@forEachIndexed
+            val singleVolume = oldVolumes.volumes.size == 1
+            for (vol in oldVolumes.volumes) {
+                val volChapters = mutableListOf<ChapterInformation>()
+                for (ch in vol.chapters) {
+                    allOldChapterIds.add(ch.id)
+                    val chEntity = database.chapterContentDao().get(ch.id) ?: continue
+                    val newChapterId = "${mergedBookId}_c${chapterSeq++}"
+                    oldToNewChapterId[ch.id] = newChapterId
+                    val rewrittenContent = rewriteContentAssetUris(chEntity.content) { uri ->
+                        migrateAssetUri(uri, "v${bookIdx}_img")
+                    }
+                    volChapters.add(ChapterInformation(id = newChapterId, title = ch.title))
+                    flatChapters.add(
+                        BuiltChapter(
+                            id = newChapterId,
+                            title = chEntity.title.ifBlank { ch.title },
+                            content = rewrittenContent
+                        )
+                    )
+                }
+                if (volChapters.isNotEmpty()) {
+                    val mergedVolTitle = when {
+                        cand.isAlreadyMerged -> vol.volumeTitle
+                        singleVolume -> cand.volumeLabel.ifBlank { cand.title }
+                        else -> "${cand.volumeLabel} · ${vol.volumeTitle}"
+                    }
+                    mergedVolumes.add(
+                        Volume(
+                            volumeId = "${mergedBookId}_v${volumeSeq++}",
+                            volumeTitle = mergedVolTitle,
+                            chapters = volChapters
+                        )
+                    )
+                }
+            }
+        }
+
+        if (flatChapters.isEmpty() || mergedVolumes.isEmpty()) return emptySet()
+
+        val linkedChapters: List<ChapterContent> = flatChapters.mapIndexed { idx, ch ->
+            MutableChapterContent(
+                id = ch.id,
+                title = ch.title,
+                content = ch.content,
+                lastChapter = flatChapters.getOrNull(idx - 1)?.id.orEmpty(),
+                nextChapter = flatChapters.getOrNull(idx + 1)?.id.orEmpty()
+            )
+        }
+
+        val firstCover = bookInfos
+            .map { it.second.coverUri }
+            .firstOrNull { it != Uri.EMPTY }
+            ?.let { migrateAssetUri(it, "cover") }
+            ?: Uri.EMPTY
+        val mergedInfo = MutableBookInformation(
+            id = mergedBookId,
+            title = group.displayTitle,
+            subtitle = "",
+            coverUrl = firstCover,
+            author = group.author.ifBlank { bookInfos.firstNotNullOfOrNull { it.second.author.ifBlank { null } }.orEmpty() },
+            description = bookInfos.firstNotNullOfOrNull { it.second.description.ifBlank { null } }.orEmpty(),
+            tags = bookInfos.flatMap { it.second.tags }.distinct(),
+            publishingHouse = bookInfos.firstNotNullOfOrNull { it.second.publishingHouse.ifBlank { null } }.orEmpty(),
+            wordCount = WordCount(bookInfos.sumOf { it.second.wordCount.count.coerceAtLeast(0) }),
+            lastUpdated = bookInfos.maxOfOrNull { it.second.lastUpdated } ?: LocalDateTime.now(),
+            isComplete = bookInfos.all { it.second.isComplete }
+        )
+
+        // Merge reading progress across all source volumes
+        val oldReadingEntities = oldIds.mapNotNull { database.userReadingDataDao().getEntityWithoutFlow(it) }
+        val mergedCurrentMap = mutableMapOf<String, Float>()
+        val mergedMaxMap = mutableMapOf<String, Float>()
+        var totalReadTime = 0
+        var latestReadTime = LocalDateTime.MIN
+        var latestChapterId = ""
+        var latestChapterTitle = ""
+
+        for (rd in oldReadingEntities) {
+            totalReadTime += rd.totalReadTime
+            rd.currentChapterReadingProgressMap.forEach { (oldChId, prog) ->
+                val mapped = oldToNewChapterId[oldChId] ?: return@forEach
+                mergedCurrentMap[mapped] = maxOf(mergedCurrentMap[mapped] ?: 0f, prog)
+            }
+            rd.maxChapterReadingProgressMap.forEach { (oldChId, prog) ->
+                val mapped = oldToNewChapterId[oldChId] ?: return@forEach
+                mergedMaxMap[mapped] = maxOf(mergedMaxMap[mapped] ?: 0f, prog)
+            }
+            if (rd.lastReadTime.isAfter(latestReadTime) && rd.lastReadChapterId.isNotBlank()) {
+                val mapped = oldToNewChapterId[rd.lastReadChapterId]
+                if (mapped != null) {
+                    latestReadTime = rd.lastReadTime
+                    latestChapterId = mapped
+                    latestChapterTitle = rd.lastReadChapterTitle
+                }
+            }
+        }
+        val mergedProgress = if (flatChapters.isNotEmpty() && mergedMaxMap.isNotEmpty()) {
+            (mergedMaxMap.values.sum() / flatChapters.size.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+
+        database.runInTransaction {
+            if (allOldChapterIds.isNotEmpty()) {
+                database.bookVolumesDao().deleteChapterInformationByIds(allOldChapterIds.distinct())
+                database.chapterContentDao().deleteByIds(allOldChapterIds.distinct())
+            }
+            database.bookVolumesDao().deleteByBookIds(oldIds)
+            if (oldIdsToRemove.isNotEmpty()) {
+                database.bookInformationDao().deleteByIds(oldIdsToRemove)
+                database.userReadingDataDao().deleteByIds(oldIdsToRemove)
+            }
+            database.bookInformationDao().insert(mergedInfo)
+            database.bookVolumesDao().insertVolume(mergedBookId, BookVolumes(mergedBookId, mergedVolumes))
+            linkedChapters.forEach { database.chapterContentDao().update(it) }
+            if (oldReadingEntities.isNotEmpty() && latestChapterId.isNotBlank()) {
+                database.userReadingDataDao().insert(
+                    id = mergedBookId,
+                    lastReadTime = latestReadTime,
+                    totalReadTime = totalReadTime,
+                    readingProgress = mergedProgress,
+                    lastReadChapterId = latestChapterId,
+                    lastReadChapterTitle = latestChapterTitle,
+                    currentChapterReadingProgressMap = mergedCurrentMap,
+                    maxChapterReadingProgressMap = mergedMaxMap
+                )
+            }
+        }
+
+        // Update all bookshelves: replace old volume IDs with single mergedBookId preserving position & pin
+        val oldIdSet = oldIds.toHashSet()
+        val targetShelfIds = mutableListOf<Int>()
+        for (shelf in bookshelfRepository.getAllBookshelves()) {
+            if (shelf.allBookIds.none(oldIdSet::contains)) continue
+            targetShelfIds.add(shelf.id)
+            var inserted = false
+            val nextAll = buildList {
+                for (bid in shelf.allBookIds) {
+                    if (bid in oldIdSet) {
+                        if (!inserted) {
+                            add(mergedBookId)
+                            inserted = true
+                        }
+                    } else {
+                        add(bid)
+                    }
+                }
+            }.distinct()
+            val wasPinned = shelf.pinnedBookIds.any(oldIdSet::contains)
+            val nextPinned = buildList {
+                var pinAdded = false
+                for (bid in shelf.pinnedBookIds) {
+                    if (bid in oldIdSet) {
+                        if (wasPinned && !pinAdded) {
+                            add(mergedBookId)
+                            pinAdded = true
+                        }
+                    } else {
+                        add(bid)
+                    }
+                }
+            }.distinct()
+            val nextUpdated = shelf.updatedBookIds.filterNot(oldIdSet::contains)
+
+            bookshelfRepository.updateBookshelf(shelf.id) { b ->
+                b.apply {
+                    allBookIds = nextAll
+                    pinnedBookIds = nextPinned
+                    updatedBookIds = nextUpdated
+                }
+            }
+        }
+        oldIdsToRemove.forEach { oldId ->
+            database.bookshelfDao().deleteBookshelfBookMetadata(oldId)
+        }
+        if (targetShelfIds.isNotEmpty()) {
+            database.bookshelfDao().insertBookshelfBookMetadata(
+                mergedBookId,
+                mergedInfo.lastUpdated,
+                ListConverter.intListToString(targetShelfIds.distinct())
+            )
+        }
+
+        // Update recent reading books list
+        readingBooksUserData.update { list ->
+            if (list.none(oldIdSet::contains)) list
+            else buildList {
+                var added = false
+                for (bid in list) {
+                    if (bid in oldIdSet) {
+                        if (!added) {
+                            add(mergedBookId)
+                            added = true
+                        }
+                    } else {
+                        add(bid)
+                    }
+                }
+            }.distinct()
+        }
+
+        // Remap imported folder index fingerprints to mergedBookId so folder scanner still recognizes them as imported
+        val currentIdx = loadImportedIndex()
+        if (currentIdx.values.any(oldIdSet::contains)) {
+            saveImportedIndex(currentIdx.mapValues { (_, v) -> if (v in oldIdSet) mergedBookId else v })
+        }
+
+        // Remove old volume asset directories
+        oldIdsToRemove.forEach(::deleteLocalEpubAssets)
+        return oldIdSet + mergedBookId
+    }
+
+    private fun rewriteContentAssetUris(content: JsonObject, mapper: (Uri) -> Uri): JsonObject {
+        val comps = content["components"]?.jsonArray ?: return content
+        return buildJsonObject {
+            put("components", buildJsonArray {
+                for (el in comps) {
+                    val obj = el.jsonObject
+                    val compId = obj["id"]?.jsonPrimitive?.contentOrNull
+                    val data = obj["data"]?.jsonObject
+                    if (compId == ImageComponentData.ID && data != null) {
+                        val rawUri = data["uri"]?.jsonPrimitive?.contentOrNull
+                        if (!rawUri.isNullOrBlank()) {
+                            val newUri = mapper(rawUri.toUri()).toString()
+                            add(buildJsonObject {
+                                put("id", compId)
+                                put("data", buildJsonObject {
+                                    data.forEach { (k, v) ->
+                                        if (k == "uri") put(k, JsonPrimitive(newUri)) else put(k, v)
+                                    }
+                                })
+                            })
+                            continue
+                        }
+                    }
+                    add(el)
+                }
+            })
+        }
     }
 
     private fun resolveDisplayName(uri: Uri): String? {

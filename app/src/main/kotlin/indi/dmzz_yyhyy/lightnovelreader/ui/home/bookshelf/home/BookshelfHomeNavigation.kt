@@ -76,9 +76,13 @@ fun NavGraphBuilder.bookshelfHomeDestination(sharedTransitionScope: SharedTransi
                     onRescan = bookshelfHomeViewModel::rescanEpubFolder,
                     onToggleSelect = bookshelfHomeViewModel::toggleEpubSelect,
                     onToggleSelectAll = bookshelfHomeViewModel::toggleEpubSelectAll,
-                    onImportSelected = bookshelfHomeViewModel::importSelectedEpubs
+                    onImportSelected = bookshelfHomeViewModel::importSelectedEpubs,
+                    onCheckMergeSeries = bookshelfHomeViewModel::manualCheckMergeSeries
                 )
             },
+            epubMergeState = bookshelfHomeViewModel.epubMergeState,
+            onConfirmMergeSeries = bookshelfHomeViewModel::confirmMergeSeries,
+            onDismissMergeSeries = bookshelfHomeViewModel::dismissMergePrompt,
             onEpubFolderPicked = bookshelfHomeViewModel::onEpubFolderPicked,
             onSingleEpubPicked = bookshelfHomeViewModel::importSingleEpubUri
         )

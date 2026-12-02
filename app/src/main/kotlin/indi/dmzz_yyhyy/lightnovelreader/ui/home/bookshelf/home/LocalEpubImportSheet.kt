@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,19 +33,26 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import indi.dmzz_yyhyy.lightnovelreader.R
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.MergeableEpubGroup
 import indi.dmzz_yyhyy.lightnovelreader.data.epub.ScannedEpubFile
 import indi.dmzz_yyhyy.lightnovelreader.utils.formatSize
 
@@ -66,7 +76,16 @@ data class LocalEpubImportActions(
     val onRescan: () -> Unit,
     val onToggleSelect: (String) -> Unit,
     val onToggleSelectAll: () -> Unit,
-    val onImportSelected: () -> Unit
+    val onImportSelected: () -> Unit,
+    val onCheckMergeSeries: () -> Unit = {}
+)
+
+data class LocalEpubMergeUiState(
+    val groups: List<MergeableEpubGroup> = emptyList(),
+    val isMerging: Boolean = false,
+    val mergeCurrent: Int = 0,
+    val mergeTotal: Int = 0,
+    val mergeCurrentTitle: String = ""
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,6 +120,12 @@ fun LocalEpubImportSheet(
                     text = stringResource(R.string.local_epub_import_title),
                     style = typography.displayMedium
                 )
+                TextButton(
+                    enabled = !state.isImporting,
+                    onClick = actions.onCheckMergeSeries
+                ) {
+                    Text(stringResource(R.string.local_epub_merge_action_short))
+                }
                 TextButton(
                     enabled = !state.isImporting,
                     onClick = actions.onPickSingleFile
@@ -340,4 +365,109 @@ fun LocalEpubImportSheet(
             }
         }
     }
+}
+
+@Composable
+fun LocalEpubMergeDialog(
+    state: LocalEpubMergeUiState,
+    onConfirm: (dontAskAgain: Boolean) -> Unit,
+    onDismiss: (dontAskAgain: Boolean) -> Unit
+) {
+    if (state.groups.isEmpty()) return
+    var dontAskAgain by remember(state.groups) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!state.isMerging) onDismiss(dontAskAgain) },
+        title = { Text(stringResource(R.string.local_epub_merge_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.local_epub_merge_dialog_desc),
+                    style = typography.bodyMedium,
+                    color = colorScheme.onSurfaceVariant
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colorScheme.surfaceContainerHigh)
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    state.groups.forEach { group ->
+                        Text(
+                            text = stringResource(
+                                R.string.local_epub_merge_group_item,
+                                group.displayTitle,
+                                group.candidates.size
+                            ),
+                            style = typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colorScheme.onSurface
+                        )
+                    }
+                }
+                if (state.isMerging) {
+                    val progress = if (state.mergeTotal > 0) {
+                        state.mergeCurrent.toFloat() / state.mergeTotal.toFloat()
+                    } else 0f
+                    Text(
+                        text = stringResource(
+                            R.string.local_epub_merging_progress,
+                            state.mergeCurrent,
+                            state.mergeTotal,
+                            state.mergeCurrentTitle
+                        ),
+                        style = typography.labelMedium,
+                        color = colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { dontAskAgain = !dontAskAgain }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dont_ask_again),
+                            style = typography.bodyMedium,
+                            color = colorScheme.onSurface
+                        )
+                        Switch(
+                            checked = dontAskAgain,
+                            onCheckedChange = { dontAskAgain = it },
+                            modifier = Modifier.scale(0.8f)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !state.isMerging,
+                onClick = { onConfirm(dontAskAgain) }
+            ) {
+                Text(stringResource(R.string.local_epub_merge_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !state.isMerging,
+                onClick = { onDismiss(dontAskAgain) }
+            ) {
+                Text(stringResource(R.string.local_epub_merge_skip))
+            }
+        }
+    )
 }

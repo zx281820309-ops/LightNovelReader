@@ -715,4 +715,17 @@
     <string name="custom_source_deleted">已刪除自訂資料來源</string>
     <string name="custom_source_import_success">已匯入 %1$d 個自訂資料來源</string>
     <string name="custom_source_import_failed">匯入失敗：%1$s</string>
+    <string name="plugin_store_dismiss_tip_title">關閉提示</string>
+    <string name="plugin_store_dismiss_tip_message">關閉底部的「選擇資料來源」快捷提示卡片？</string>
+    <string name="dont_show_this_again">不再顯示這個提示</string>
+    <string name="dont_ask_again">不再提示</string>
+    <string name="local_epub_merge_action_short">合併分卷</string>
+    <string name="local_epub_merge_dialog_title">偵測到同系列輕小說</string>
+    <string name="local_epub_merge_dialog_desc">偵測到以下分卷屬於同一套輕小說，是否合併為完整的多卷書籍？合併後自動依卷號排序，並完整保留所有插圖與閱讀進度。</string>
+    <string name="local_epub_merge_group_item">• 《%1$s》共 %2$d 卷</string>
+    <string name="local_epub_merging_progress">正在合併 %1$d/%2$d：《%3$s》</string>
+    <string name="local_epub_merge_confirm">一鍵合併</string>
+    <string name="local_epub_merge_skip">暫不合併</string>
+    <string name="local_epub_merge_none_found">暫未偵測到可合併的同系列本地 EPUB</string>
+    <string name="local_epub_merge_success">已合併 %1$d 套輕小說為完整書籍</string>
 </resources>

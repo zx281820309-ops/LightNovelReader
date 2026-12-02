@@ -712,4 +712,17 @@
     <string name="custom_source_deleted">Custom source deleted</string>
     <string name="custom_source_import_success">Imported %1$d custom source(s)</string>
     <string name="custom_source_import_failed">Import failed: %1$s</string>
+    <string name="plugin_store_dismiss_tip_title">Dismiss Tip</string>
+    <string name="plugin_store_dismiss_tip_message">Close the bottom data source switch tip card?</string>
+    <string name="dont_show_this_again">Don\'t show this tip again</string>
+    <string name="dont_ask_again">Don\'t prompt again</string>
+    <string name="local_epub_merge_action_short">Merge Series</string>
+    <string name="local_epub_merge_dialog_title">Same Series Detected</string>
+    <string name="local_epub_merge_dialog_desc">Detected multiple volumes belonging to the same light novel series. Merge them into complete multi-volume books? Illustrations and reading progress will be preserved.</string>
+    <string name="local_epub_merge_group_item">• %1$s (%2$d volumes)</string>
+    <string name="local_epub_merging_progress">Merging %1$d/%2$d: %3$s</string>
+    <string name="local_epub_merge_confirm">Merge Now</string>
+    <string name="local_epub_merge_skip">Not Now</string>
+    <string name="local_epub_merge_none_found">No mergeable multi-volume EPUB series detected</string>
+    <string name="local_epub_merge_success">Merged %1$d light novel series</string>
 </resources>

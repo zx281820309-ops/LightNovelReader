@@ -7,6 +7,14 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +62,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -95,12 +105,19 @@ class PluginStoreViewModel @Inject constructor(
     val builtInPlugins: List<BuiltInStorePlugin> = CustomSourceRepository.BUILTIN_STORE_PLUGINS
     val enabledBuiltIns = customSourceRepository.enabledBuiltIns
     val customSources = customSourceRepository.customSources
+    val hideSwitchSourceTip = customSourceRepository.hideSwitchSourceTip
 
     var isFetchingUrl by mutableStateOf(false)
         private set
 
     private val _toastFlow = MutableSharedFlow<String>()
     val toastFlow = _toastFlow.asSharedFlow()
+
+    fun dismissSwitchSourceTipPermanently() {
+        viewModelScope.launch(Dispatchers.IO) {
+            customSourceRepository.setHideSwitchSourceTip(true)
+        }
+    }
 
     fun toggleBuiltIn(pluginId: String, enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -218,6 +235,7 @@ fun NavGraphBuilder.settingsPluginStoreDestination() {
         val viewModel = hiltViewModel<PluginStoreViewModel>()
         val enabledBuiltIns by viewModel.enabledBuiltIns.collectAsState()
         val customSources by viewModel.customSources.collectAsState()
+        val hideSwitchSourceTip by viewModel.hideSwitchSourceTip.collectAsState()
 
         val pickJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let(viewModel::importJsonFile)
@@ -233,9 +251,11 @@ fun NavGraphBuilder.settingsPluginStoreDestination() {
             builtInPlugins = viewModel.builtInPlugins,
             enabledBuiltIns = enabledBuiltIns,
             customSources = customSources,
+            hideSwitchSourceTip = hideSwitchSourceTip,
             isFetchingUrl = viewModel.isFetchingUrl,
             onClickBack = navController::popBackStackIfResumed,
             onClickOpenSourceChange = navController::navigateToSettingsSourceChangeDestination,
+            onDismissTipForever = viewModel::dismissSwitchSourceTipPermanently,
             onToggleBuiltIn = viewModel::toggleBuiltIn,
             onToggleCustomSource = viewModel::toggleCustomSource,
             onDeleteCustomSource = viewModel::deleteCustomSource,
@@ -260,9 +280,11 @@ fun PluginStoreScreen(
     builtInPlugins: List<BuiltInStorePlugin>,
     enabledBuiltIns: Set<String>,
     customSources: List<CustomSourceRule>,
+    hideSwitchSourceTip: Boolean,
     isFetchingUrl: Boolean,
     onClickBack: () -> Unit,
     onClickOpenSourceChange: () -> Unit,
+    onDismissTipForever: () -> Unit,
     onToggleBuiltIn: (String, Boolean) -> Unit,
     onToggleCustomSource: (String, Boolean) -> Unit,
     onDeleteCustomSource: (String) -> Unit,
@@ -276,6 +298,9 @@ fun PluginStoreScreen(
     var showUrlDialog by remember { mutableStateOf(false) }
     var showFormatGuideDialog by remember { mutableStateOf(false) }
     var deletingSource by remember { mutableStateOf<CustomSourceRule?>(null) }
+    var sessionDismissedTip by remember { mutableStateOf(false) }
+    var showDismissTipDialog by remember { mutableStateOf(false) }
+    val showSwitchTip = !hideSwitchSourceTip && !sessionDismissedTip
 
     fun copyToClipboard(label: String, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -447,45 +472,123 @@ fun PluginStoreScreen(
                 }
             }
 
-            // Quick switch data source footer card
+            // Quick switch data source footer card with smooth close transition
             item("switch_source_tip") {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 6.dp, bottom = 24.dp),
-                    colors = CardDefaults.cardColors(containerColor = colorScheme.secondaryContainer),
-                    shape = RoundedCornerShape(16.dp)
+                AnimatedVisibility(
+                    visible = showSwitchTip,
+                    enter = expandVertically(
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        expandFrom = Alignment.Top
+                    ) + fadeIn(tween(220)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        shrinkTowards = Alignment.Top
+                    ) + fadeOut(tween(200))
                 ) {
-                    Row(
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 6.dp, bottom = 24.dp),
+                        colors = CardDefaults.cardColors(containerColor = colorScheme.secondaryContainer),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.public_24px),
-                            contentDescription = null,
-                            tint = colorScheme.onSecondaryContainer
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            modifier = Modifier.weight(1f),
-                            text = stringResource(R.string.plugin_store_switch_source_tip),
-                            style = typography.bodyMedium,
-                            color = colorScheme.onSecondaryContainer
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onClickOpenSourceChange) {
-                            Text(
-                                text = stringResource(R.string.plugin_store_go_switch),
-                                fontWeight = FontWeight.SemiBold
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.public_24px),
+                                contentDescription = null,
+                                tint = colorScheme.onSecondaryContainer
                             )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                modifier = Modifier.weight(1f),
+                                text = stringResource(R.string.plugin_store_switch_source_tip),
+                                style = typography.bodyMedium,
+                                color = colorScheme.onSecondaryContainer
+                            )
+                            TextButton(onClick = onClickOpenSourceChange) {
+                                Text(
+                                    text = stringResource(R.string.plugin_store_go_switch),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            IconButton(
+                                onClick = { showDismissTipDialog = true },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.close_24px),
+                                    contentDescription = stringResource(R.string.close),
+                                    tint = colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    // Dismiss switch-source tip confirmation dialog with "don't show again" toggle
+    if (showDismissTipDialog) {
+        var dontShowAgain by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showDismissTipDialog = false },
+            title = { Text(stringResource(R.string.plugin_store_dismiss_tip_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.plugin_store_dismiss_tip_message),
+                        style = typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { dontShowAgain = !dontShowAgain }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dont_show_this_again),
+                            style = typography.bodyMedium,
+                            color = colorScheme.onSurface
+                        )
+                        Switch(
+                            checked = dontShowAgain,
+                            onCheckedChange = { dontShowAgain = it },
+                            modifier = Modifier.scale(0.8f)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDismissTipDialog = false
+                        sessionDismissedTip = true
+                        if (dontShowAgain) {
+                            onDismissTipForever()
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDismissTipDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 
     // Paste / Edit JSON Dialog

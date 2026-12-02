@@ -23,6 +23,7 @@ import indi.dmzz_yyhyy.lightnovelreader.data.plugin.install.InstallState
 import indi.dmzz_yyhyy.lightnovelreader.data.plugin.install.PluginInstallError
 import indi.dmzz_yyhyy.lightnovelreader.data.userdata.UserDataRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.web.WebBookDataSourceManager
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubDataSource
 import indi.dmzz_yyhyy.lightnovelreader.defaultplugin.wenku8.Wenku8Api
 import indi.dmzz_yyhyy.lightnovelreader.ui.navigation.NavEntryScope
 import indi.dmzz_yyhyy.lightnovelreader.utils.classLoader
@@ -208,6 +209,10 @@ class PluginManager @Inject constructor(
         pluginsTempDir.deleteRecursively()
         webBookDataSourceManager.loadWebDataSourceFromClass(
             Wenku8Api::class.java,
+            pluginInjector
+        )
+        webBookDataSourceManager.loadWebDataSourceFromClass(
+            LocalEpubDataSource::class.java,
             pluginInjector
         )
         appPluginInfos = initAllAppPlugin()

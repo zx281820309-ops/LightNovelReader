@@ -113,6 +113,7 @@ fun ReadingScreen(
     onAddBook: (Identifier.Book) -> Unit,
     @Suppress("unused") sharedTransitionScope: SharedTransitionScope,
     onClickOpenChapters: (Identifier.Book) -> Unit,
+    onClickImportEpub: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
@@ -120,7 +121,8 @@ fun ReadingScreen(
         TopBar(
             scrollBehavior = scrollBehavior,
             onClickDownloadManager = onClickDownloadManager,
-            onClickStats = onClickStats
+            onClickStats = onClickStats,
+            onClickImportEpub = onClickImportEpub,
         )
 
         if (recentReadingBooks.isEmpty()) {
@@ -570,7 +572,8 @@ fun ReadingBookCardSkeleton(
 private fun TopBar(
     scrollBehavior: TopAppBarScrollBehavior,
     onClickDownloadManager: () -> Unit,
-    onClickStats: () -> Unit
+    onClickStats: () -> Unit,
+    onClickImportEpub: () -> Unit = {},
 ) {
     TopAppBar(
         title = {
@@ -582,6 +585,12 @@ private fun TopBar(
             )
         },
         actions = {
+            IconButton(onClick = onClickImportEpub) {
+                Icon(
+                    painter = painterResource(R.drawable.input_24px),
+                    contentDescription = stringResource(R.string.local_epub_import),
+                )
+            }
             IconButton(onClick = onClickDownloadManager) {
                 Icon(
                     painter = painterResource(R.drawable.download_24px), null

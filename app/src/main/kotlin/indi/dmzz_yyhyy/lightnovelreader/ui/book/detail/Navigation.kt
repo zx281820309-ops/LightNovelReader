@@ -17,6 +17,7 @@ import com.github.michaelbull.result.map
 import com.github.michaelbull.result.onErr
 import com.github.michaelbull.result.onOk
 import indi.dmzz_yyhyy.lightnovelreader.R
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.isLocalEpub
 import indi.dmzz_yyhyy.lightnovelreader.ui.LocalNavigator
 import indi.dmzz_yyhyy.lightnovelreader.ui.book.reader.navigateToBookReaderDestination
 import indi.dmzz_yyhyy.lightnovelreader.ui.book.reader.navigateToImageViewerDialog
@@ -202,7 +203,18 @@ fun NavEntryScope.bookDetailDestination() {
                 navigator.navigateToMarkAllChaptersAsReadDialog(bookId)
             },
             onRetryBookInformation = viewModel::retryBookInformation,
-            onRetryBookVolumes = viewModel::retryBookVolumes
+            onRetryBookVolumes = viewModel::retryBookVolumes,
+            isLocalEpub = bookId.isLocalEpub(),
+            onDeleteLocalBook = {
+                viewModel.deleteLocalEpubBook(bookId) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.local_epub_delete_success),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    navigator.popBackStack()
+                }
+            }
         )
     }
 }

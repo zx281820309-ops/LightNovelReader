@@ -32,6 +32,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import indi.dmzz_yyhyy.lightnovelreader.data.work.SaveBookshelfWork
+import indi.dmzz_yyhyy.lightnovelreader.utils.rememberEpubPickerLauncher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
@@ -54,6 +55,7 @@ fun BookshelfHomeScreen(
     val saveAllBookshelfLauncher = launcher(uiState.saveAllBookshelfJsonData)
     val saveThisBookshelfLauncher = launcher(uiState.saveBookshelfJsonData)
     val importBookshelfLauncher = launcher(uiState.importBookshelf)
+    val openEpubPicker = rememberEpubPickerLauncher(uiState.importEpubFiles)
     val listState = remember(uiState.selectedBookshelfId) { LazyListState() }
 
     BackHandler(uiState.selectMode) {
@@ -133,7 +135,8 @@ fun BookshelfHomeScreen(
             },
             onImportBookshelf = {
                 selectBookshelfDataFile(importBookshelfLauncher)
-            }
+            },
+            onImportEpub = openEpubPicker
         )
 
         BookshelfHomeContent(

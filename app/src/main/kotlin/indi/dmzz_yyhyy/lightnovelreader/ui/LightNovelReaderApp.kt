@@ -1,15 +1,21 @@
 package indi.dmzz_yyhyy.lightnovelreader.ui
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.rememberNavBackStack
+import com.github.michaelbull.result.onErr
+import com.github.michaelbull.result.onOk
+import indi.dmzz_yyhyy.lightnovelreader.R
+import indi.dmzz_yyhyy.lightnovelreader.ui.book.detail.navigateToBookDetailDestination
 import indi.dmzz_yyhyy.lightnovelreader.ui.navigation.NavEntryScope
 import indi.dmzz_yyhyy.lightnovelreader.ui.dialog.UpdatesAvailableDialogViewModel
 import indi.dmzz_yyhyy.lightnovelreader.ui.dialog.navigateToPluginInstallerDialog
@@ -30,8 +36,10 @@ fun LightNovelReaderApp(
     webBookDataSourceFoundedFlow: Flow<Boolean>,
 ) {
 
+    val context = LocalContext.current
     val navigator = rememberNavigator()
     val updatesAvailableDialogViewModel = hiltViewModel<UpdatesAvailableDialogViewModel>()
+    val localEpubImportViewModel = hiltViewModel<LocalEpubImportViewModel>()
     val available by updatesAvailableDialogViewModel.availableFlow.collectAsStateWithLifecycle(false)
     LaunchedEffect(available) {
         if (available) {
@@ -46,6 +54,28 @@ fun LightNovelReaderApp(
                 if (uri.scheme == "lightnovelreader" && uri.host == "install_plugin") {
                     val pluginId = uri.getQueryParameter("id") ?: return@collect
                     navigator.navigateToPluginStoreInstall(pluginId)
+                } else if (localEpubImportViewModel.isEpubUri(uri, intent.type)) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.local_epub_importing),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    localEpubImportViewModel.importEpub(uri)
+                        .onOk { book ->
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.local_epub_import_success_single, book.title),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            navigator.navigateToBookDetailDestination(book.id)
+                        }
+                        .onErr {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.local_epub_import_failed),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                 } else {
                     navigator.navigateToPluginInstallerDialog(uri.toString())
                 }

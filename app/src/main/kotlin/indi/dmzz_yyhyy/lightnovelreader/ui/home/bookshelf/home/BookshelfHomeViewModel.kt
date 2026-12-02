@@ -10,15 +10,18 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.github.michaelbull.result.onErr
 import com.github.michaelbull.result.onOk
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import indi.dmzz_yyhyy.lightnovelreader.data.book.BookRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.bookshelf.BookshelfRepository
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.userdata.UserDataRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.work.ImportDataWork
 import indi.dmzz_yyhyy.lightnovelreader.data.work.SaveBookshelfWork
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.bookshelf.toBookshelfUiState
+import io.nightfish.lightnovelreader.api.book.BookInformation
 import io.nightfish.lightnovelreader.api.bookshelf.BookshelfSortType
 import io.nightfish.lightnovelreader.api.identifier.Identifier
 import io.nightfish.lightnovelreader.api.userdata.UserDataPath
@@ -36,6 +39,7 @@ class BookshelfHomeViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val bookshelfRepository: BookshelfRepository,
     private val bookRepository: BookRepository,
+    private val localEpubRepository: LocalEpubRepository,
     userDataRepository: UserDataRepository,
     private val workManager: WorkManager,
 ) : ViewModel() {
@@ -374,6 +378,26 @@ class BookshelfHomeViewModel @Inject constructor(
                     WorkInfo.State.BLOCKED -> return@collect
                     WorkInfo.State.CANCELLED -> return@collect
                 }
+            }
+        }
+    }
+
+    fun importEpubUris(
+        uris: List<Uri>,
+        onFinished: (imported: List<BookInformation>, failedCount: Int) -> Unit,
+    ) {
+        if (uris.isEmpty()) return
+        val targetBookshelfId = _uiState.selectedBookshelfId
+        viewModelScope.launch(Dispatchers.IO) {
+            val imported = mutableListOf<BookInformation>()
+            var failed = 0
+            uris.forEach { uri ->
+                localEpubRepository.importEpub(uri, targetBookshelfId)
+                    .onOk { imported += it }
+                    .onErr { failed++ }
+            }
+            withContext(Dispatchers.Main) {
+                onFinished(imported, failed)
             }
         }
     }

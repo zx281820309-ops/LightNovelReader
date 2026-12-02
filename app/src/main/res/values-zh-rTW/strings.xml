@@ -778,4 +778,27 @@
     <string name="wenku8_tag_boys_love">Boys’ love</string>
     <string name="wenku8_tag_ntr">NTR</string>
     <string name="wenku8_tag_female_perspective">Female perspective</string>
+    <!-- Local EPUB -->
+    <string name="local_epub_import">匯入本地 EPUB</string>
+    <string name="local_epub_import_alias_label">匯入 EPUB 到輕小說閱讀器</string>
+    <string name="local_epub_select_file">選擇 EPUB 檔案</string>
+    <string name="local_epub_importing">正在匯入 EPUB…</string>
+    <string name="local_epub_import_success_single">已匯入《%1$s》</string>
+    <string name="local_epub_import_success_multiple">已匯入 %1$d 本本地 EPUB</string>
+    <string name="local_epub_import_partial">已匯入 %1$d 本，失敗 %2$d 本</string>
+    <string name="local_epub_import_failed">EPUB 匯入失敗，請檢查檔案是否完整</string>
+    <string name="local_epub_untitled">未命名 EPUB</string>
+    <string name="local_epub_unknown_author">未知作者</string>
+    <string name="local_epub_default_volume">正文</string>
+    <string name="local_epub_chapter_fallback">第 %1$d 章</string>
+    <string name="local_epub_default_bookshelf_name">已收藏</string>
+    <string name="local_epub_library_title">本地書庫</string>
+    <string name="local_epub_all_books">全部本地 EPUB</string>
+    <string name="local_epub_not_found_title">本地 EPUB 無法使用</string>
+    <string name="local_epub_not_found_book">找不到該本地 EPUB 書籍資訊。</string>
+    <string name="local_epub_not_found_volumes">找不到該本地 EPUB 目錄資訊。</string>
+    <string name="local_epub_not_found_chapter">找不到該本地 EPUB 章節內容。</string>
+    <string name="local_epub_delete_title">刪除本地書籍</string>
+    <string name="local_epub_delete_message">確定要刪除這本已匯入的本地 EPUB 書籍、擷取的插圖及閱讀紀錄嗎？</string>
+    <string name="local_epub_delete_success">已刪除本地書籍</string>
 </resources>

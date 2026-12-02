@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -142,7 +143,9 @@ fun DetailScreen(
     onClickCover: (Uri) -> Unit,
     onClickMarkAsRead: () -> Unit,
     onRetryBookInformation: () -> Unit,
-    onRetryBookVolumes: () -> Unit
+    onRetryBookVolumes: () -> Unit,
+    isLocalEpub: Boolean = false,
+    onDeleteLocalBook: () -> Unit = {},
 ) {
     val navigator = LocalNavigator.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -155,6 +158,7 @@ fun DetailScreen(
 
     var showExportBottomSheet by remember { mutableStateOf(false) }
     var showInfoBottomSheet by remember { mutableStateOf(false) }
+    var showDeleteLocalBookDialog by remember { mutableStateOf(false) }
     var exportSettings by remember { mutableStateOf(ExportSettings()) }
     var isBookInformationRetryEnabled by remember { mutableStateOf(true) }
     var isBookVolumesRetryEnabled by remember { mutableStateOf(true) }
@@ -270,6 +274,8 @@ fun DetailScreen(
                     }
                 },
                 onClickMarkAsRead = onClickMarkAsRead,
+                isLocalEpub = isLocalEpub,
+                onClickDeleteLocalBook = { showDeleteLocalBookDialog = true },
                 scrollBehavior = scrollBehavior,
                 isCollapsed = isCollapsed
             )
@@ -339,6 +345,28 @@ fun DetailScreen(
                     onDismissRequest = { showInfoBottomSheet = false }
                 )
             }
+        }
+        if (showDeleteLocalBookDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteLocalBookDialog = false },
+                title = { Text(stringResource(R.string.local_epub_delete_title)) },
+                text = { Text(stringResource(R.string.local_epub_delete_message)) },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteLocalBookDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteLocalBookDialog = false
+                            onDeleteLocalBook()
+                        }
+                    ) {
+                        Text(stringResource(R.string.confirm))
+                    }
+                }
+            )
         }
     }
 }
@@ -664,6 +692,8 @@ private fun TopBar(
     onClickExport: () -> Unit,
     onClickTextFormatting: () -> Unit,
     onClickMarkAsRead: () -> Unit,
+    isLocalEpub: Boolean = false,
+    onClickDeleteLocalBook: () -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior,
     isCollapsed: Boolean
 ) {
@@ -737,7 +767,9 @@ private fun TopBar(
                     volumesEmpty = volumesEmpty,
                     onClickExport = onClickExport,
                     onClickTextFormatting = onClickTextFormatting,
-                    onClickMarkAsRead = onClickMarkAsRead
+                    onClickMarkAsRead = onClickMarkAsRead,
+                    isLocalEpub = isLocalEpub,
+                    onClickDeleteLocalBook = onClickDeleteLocalBook
                 )
             },
             scrollBehavior = scrollBehavior
@@ -771,7 +803,9 @@ private fun TopBarActions(
     volumesEmpty: Boolean,
     onClickExport: () -> Unit,
     onClickTextFormatting: () -> Unit,
-    onClickMarkAsRead: () -> Unit
+    onClickMarkAsRead: () -> Unit,
+    isLocalEpub: Boolean = false,
+    onClickDeleteLocalBook: () -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -799,6 +833,21 @@ private fun TopBarActions(
                     onClickMarkAsRead()
                 }
             )
+            if (isLocalEpub) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(R.string.local_epub_delete_title),
+                            style = typography.bodyLarge,
+                            color = colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onClickDeleteLocalBook()
+                    }
+                )
+            }
         }
     }
 }

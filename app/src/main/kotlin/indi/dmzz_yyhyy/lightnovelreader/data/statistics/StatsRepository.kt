@@ -2,6 +2,7 @@ package indi.dmzz_yyhyy.lightnovelreader.data.statistics
 
 import com.github.michaelbull.result.Result
 import indi.dmzz_yyhyy.lightnovelreader.data.book.BookRepository
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubConstants
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.dao.BookRecordDao
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.dao.DailyCountDao
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.entity.BookRecordEntity
@@ -59,19 +60,30 @@ class StatsRepository @Inject constructor(
         bookReadTimeBuffer.clear()
     }
 
+    private fun activeStatsNamespaces(): List<String> = listOf(
+        sourceProvider.value.id.sourceNamespace,
+        LocalEpubConstants.SOURCE_NAMESPACE
+    ).distinct()
+
+    private fun mergeCounts(a: Count, b: Count): Count = Count().apply {
+        for (hour in 0..23) {
+            setMinute(hour, (a.getMinute(hour) + b.getMinute(hour)).coerceAtMost(60))
+        }
+    }
+
     suspend fun getBookRecords(
         start: LocalDate,
         end: LocalDate? = null
     ): Map<LocalDate, List<BookRecord>> {
+        val namespaces = activeStatsNamespaces()
         return if (end == null) {
-            bookRecordDao.getBookRecordsForDate(start, sourceProvider.value.id.sourceNamespace)
+            namespaces.flatMap { bookRecordDao.getBookRecordsForDate(start, it) }
                 .map { it.toData(bookRepository) }
                 .takeIf { it.isNotEmpty() }
                 ?.let { mapOf(start to it) }
                 ?: emptyMap()
         } else {
-            bookRecordDao
-                .getBookRecordsBetweenDates(start, end, sourceProvider.value.id.sourceNamespace)
+            namespaces.flatMap { bookRecordDao.getBookRecordsBetweenDates(start, end, it) }
                 .map { it.toData(bookRepository) }
                 .groupBy { it.date }
                 .filterValues { it.isNotEmpty() }
@@ -79,18 +91,26 @@ class StatsRepository @Inject constructor(
     }
 
     suspend fun getDailyCounts(start: LocalDate, end: LocalDate): Map<LocalDate, Count> {
-        return dailyCountDao.getBetween(start, end, sourceProvider.value.id.sourceNamespace)
-            .associate { it.date to it.timeCount }
+        val merged = linkedMapOf<LocalDate, Count>()
+        activeStatsNamespaces().flatMap { dailyCountDao.getBetween(start, end, it) }.forEach { entity ->
+            val current = merged[entity.date]
+            merged[entity.date] = if (current == null) entity.timeCount else mergeCounts(current, entity.timeCount)
+        }
+        return merged
     }
 
     suspend fun getAllDailyCounts(): Map<LocalDate, Count> {
-        return dailyCountDao.getAll(sourceProvider.value.id.sourceNamespace)
-            .associate { it.date to it.timeCount }
+        val merged = linkedMapOf<LocalDate, Count>()
+        activeStatsNamespaces().flatMap { dailyCountDao.getAll(it) }.forEach { entity ->
+            val current = merged[entity.date]
+            merged[entity.date] = if (current == null) entity.timeCount else mergeCounts(current, entity.timeCount)
+        }
+        return merged
     }
 
     suspend fun getAllBookRecords(): List<BookRecord> {
         val flows = mutableMapOf<Identifier.Book, Flow<Result<BookInformation, WebRequestError>>>()
-        return bookRecordDao.getAllBookRecords(sourceProvider.value.id.sourceNamespace)
+        return activeStatsNamespaces().flatMap { bookRecordDao.getAllBookRecords(it) }
             .map { record ->
                 val flow = flows.getOrPut(record.bookId) { bookRepository.getBookInformationFlow(record.bookId) }
                 record.toData(bookRepository, flow)
@@ -98,9 +118,9 @@ class StatsRepository @Inject constructor(
     }
 
     suspend fun getTotalReadingSummary(): TotalReadingSummary {
-        val dailyCounts = dailyCountDao.getAll(sourceProvider.value.id.sourceNamespace)
-        val records = bookRecordDao.getAllBookRecords(sourceProvider.value.id.sourceNamespace)
-        val totalMinutes = dailyCounts.sumOf { it.timeCount.getTotalMinutes() }
+        val dailyCounts = getAllDailyCounts().values
+        val records = activeStatsNamespaces().flatMap { bookRecordDao.getAllBookRecords(it) }
+        val totalMinutes = dailyCounts.sumOf { it.getTotalMinutes() }
         val totalReadCount = records.sumOf { it.reads }
         return TotalReadingSummary(
             totalMinutes = totalMinutes,
@@ -157,15 +177,15 @@ class StatsRepository @Inject constructor(
         bookRecordDao.getFirstFinishedDate(bookId)
 
     suspend fun getBookFirstReadDateMap(): Map<Identifier.Book, LocalDate> =
-        bookRecordDao.getFirstReadDates(sourceProvider.value.id.sourceNamespace)
+        activeStatsNamespaces().flatMap { bookRecordDao.getFirstReadDates(it) }
             .associate { it.bookId to it.date }
 
     suspend fun getBookFirstFinishedDateMap(): Map<Identifier.Book, LocalDate> =
-        bookRecordDao.getFirstFinishedDates(sourceProvider.value.id.sourceNamespace)
+        activeStatsNamespaces().flatMap { bookRecordDao.getFirstFinishedDates(it) }
             .associate { it.bookId to it.date }
 
     suspend fun getBookFavoriteDateMap(): Map<Identifier.Book, LocalDate> =
-        bookRecordDao.getFirstFavoritedDates(sourceProvider.value.id.sourceNamespace)
+        activeStatsNamespaces().flatMap { bookRecordDao.getFirstFavoritedDates(it) }
             .associate { it.bookId to it.date }
 
     private fun createRecordEntity(bookId: Identifier.Book, date: LocalDate): BookRecordEntity =

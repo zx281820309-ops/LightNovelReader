@@ -52,6 +52,7 @@ interface BookshelfHomeUiState {
     val saveAllBookshelfJsonData: (Uri) -> Unit
     val saveBookshelfJsonData: (Uri) -> Unit
     val importBookshelf: (Uri) -> Unit
+    val importEpubFiles: (List<Uri>) -> Unit
     val clearToast: () -> Unit
 }
 
@@ -78,6 +79,7 @@ class MutableBookshelfHomeUiState(
     override val saveAllBookshelfJsonData: (Uri) -> Unit = {},
     override val saveBookshelfJsonData: (Uri) -> Unit = {},
     override val importBookshelf: (Uri) -> Unit = {},
+    override val importEpubFiles: (List<Uri>) -> Unit = {},
     override val clearToast: () -> Unit = {},
 ) : BookshelfHomeUiState {
     override var bookshelfList by mutableStateOf(emptyList<BookshelfUiState>())

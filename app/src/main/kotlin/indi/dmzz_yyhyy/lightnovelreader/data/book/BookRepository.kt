@@ -6,6 +6,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.github.michaelbull.result.Err
 import com.github.michaelbull.result.Ok
 import com.github.michaelbull.result.Result
 import com.github.michaelbull.result.map
@@ -13,6 +14,7 @@ import com.github.michaelbull.result.onErr
 import com.github.michaelbull.result.onOk
 import indi.dmzz_yyhyy.lightnovelreader.BuildConfig
 import indi.dmzz_yyhyy.lightnovelreader.data.bookshelf.BookshelfRepository
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.isLocalEpub
 import indi.dmzz_yyhyy.lightnovelreader.data.local.LocalBookDataSource
 import indi.dmzz_yyhyy.lightnovelreader.data.text.TextProcessingRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.web.WebBookDataSourceProvider
@@ -51,6 +53,11 @@ class BookRepository @Inject constructor(
         priority: WebDataSourcePriority
     ): Flow<Result<BookInformation, WebRequestError>> = flow {
         val local = localBookDataSource.getBookInformation(id)
+        if (id.isLocalEpub()) {
+            if (local != null) emit(Ok(local))
+            else emit(Err(WebRequestError("Local EPUB unavailable", "Local book metadata not found")))
+            return@flow
+        }
         local?.let {
             emit(Ok(it))
             if (BuildConfig.BENCHMARK) return@flow
@@ -86,6 +93,11 @@ class BookRepository @Inject constructor(
         priority: WebDataSourcePriority
     ): Flow<Result<BookVolumes, WebRequestError>> = flow {
         val local = localBookDataSource.getBookVolumes(id)
+        if (id.isLocalEpub()) {
+            if (local != null) emit(Ok(local))
+            else emit(Err(WebRequestError("Local EPUB unavailable", "Local book chapters not found")))
+            return@flow
+        }
         local?.let {
             emit(Ok(it))
             if (BuildConfig.BENCHMARK) return@flow
@@ -112,6 +124,11 @@ class BookRepository @Inject constructor(
         priority: WebDataSourcePriority
     ): Flow<Result<ChapterContent, WebRequestError>> = flow {
         val local = localBookDataSource.getChapterContent(chapterId)
+        if (bookId.isLocalEpub() || chapterId.isLocalEpub()) {
+            if (local != null) emit(Ok(local))
+            else emit(Err(WebRequestError("Local EPUB unavailable", "Local chapter content not found")))
+            return@flow
+        }
         local?.let {
             emit(Ok(it))
             if (BuildConfig.BENCHMARK) return@flow
@@ -137,6 +154,7 @@ class BookRepository @Inject constructor(
         bookId: Identifier.Book,
         priority: WebDataSourcePriority
     ) {
+        if (bookId.isLocalEpub() || chapterId.isLocalEpub()) return
         webBookDataSource.getChapterContent(chapterId, bookId, priority)
             .onOk { remote ->
                 localBookDataSource.updateChapterContent(remote)
@@ -195,5 +213,5 @@ class BookRepository @Inject constructor(
     }
 
     override fun progressBookTagClick(tag: Identifier.Tag) =
-        webBookDataSource.progressBookTagClick(tag)
+        if (tag.isLocalEpub()) null else webBookDataSource.progressBookTagClick(tag)
 }

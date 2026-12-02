@@ -19,6 +19,8 @@ import indi.dmzz_yyhyy.lightnovelreader.data.book.BookRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.bookshelf.BookshelfRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadProgressRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadType
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.isLocalEpub
 import indi.dmzz_yyhyy.lightnovelreader.data.tag.HostTagManager
 import indi.dmzz_yyhyy.lightnovelreader.data.work.ExportBookToEPUBWork
 import io.nightfish.lightnovelreader.api.identifier.Identifier
@@ -27,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -36,6 +39,7 @@ class DetailViewModel @Inject constructor(
     private val bookRepository: BookRepository,
     private val bookshelfRepository: BookshelfRepository,
     private val downloadProgressRepository: DownloadProgressRepository,
+    private val localEpubRepository: LocalEpubRepository,
     private val workManager: WorkManager,
     val tagManager: HostTagManager
 ) : ViewModel() {
@@ -134,6 +138,16 @@ class DetailViewModel @Inject constructor(
     }
 
     fun onClickTag(tag: Identifier.Tag) = bookRepository.progressBookTagClick(tag)
+
+    fun deleteLocalEpubBook(bookId: Identifier.Book, onDeleted: () -> Unit) {
+        if (!bookId.isLocalEpub()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            localEpubRepository.deleteLocalEpubBook(bookId)
+            withContext(Dispatchers.Main) {
+                onDeleted()
+            }
+        }
+    }
 
 
     fun exportToEpub(uri: Uri, bookId: Identifier.Book, title: String): Flow<WorkInfo?> {

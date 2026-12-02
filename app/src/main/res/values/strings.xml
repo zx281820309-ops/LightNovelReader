@@ -821,4 +821,27 @@
     <string name="wenku8_tag_boys_love">Boys’ love</string>
     <string name="wenku8_tag_ntr">NTR</string>
     <string name="wenku8_tag_female_perspective">Female perspective</string>
+    <!-- Local EPUB -->
+    <string name="local_epub_import">Import local EPUB</string>
+    <string name="local_epub_import_alias_label">Import EPUB to LightNovelReader</string>
+    <string name="local_epub_select_file">Select EPUB file</string>
+    <string name="local_epub_importing">Importing EPUB…</string>
+    <string name="local_epub_import_success_single">Imported “%1$s”</string>
+    <string name="local_epub_import_success_multiple">Imported %1$d EPUB books</string>
+    <string name="local_epub_import_partial">Imported %1$d books, %2$d failed</string>
+    <string name="local_epub_import_failed">Failed to import EPUB file</string>
+    <string name="local_epub_untitled">Untitled EPUB</string>
+    <string name="local_epub_unknown_author">Unknown author</string>
+    <string name="local_epub_default_volume">Content</string>
+    <string name="local_epub_chapter_fallback">Chapter %1$d</string>
+    <string name="local_epub_default_bookshelf_name">Favorites</string>
+    <string name="local_epub_library_title">Local Library</string>
+    <string name="local_epub_all_books">Local EPUB Books</string>
+    <string name="local_epub_not_found_title">Local EPUB unavailable</string>
+    <string name="local_epub_not_found_book">Local EPUB book information not found.</string>
+    <string name="local_epub_not_found_volumes">Local EPUB table of contents not found.</string>
+    <string name="local_epub_not_found_chapter">Local EPUB chapter content not found.</string>
+    <string name="local_epub_delete_title">Delete local book</string>
+    <string name="local_epub_delete_message">Remove this imported EPUB book, its illustrations, and reading records from local storage?</string>
+    <string name="local_epub_delete_success">Local book deleted</string>
 </resources>

@@ -3,6 +3,7 @@ package indi.dmzz_yyhyy.lightnovelreader.data.format
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import dagger.Lazy
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.isLocalEpub
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.dao.FormattingRuleDao
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.entity.FormattingRuleEntity
 import indi.dmzz_yyhyy.lightnovelreader.data.web.WebBookDataSourceProvider
@@ -143,7 +144,11 @@ class FormatRepository @Inject constructor(
 
     fun getFormattingMapFlow(): Flow<Map<Identifier.Book, List<FormattingRule>>> =
         formattingRuleDao.getAllBookRuleEntityFlow().map { entities ->
-            entities.filter { it.bookId == Identifier.ALL_BOOKS || it.bookId.namespace == sourceProvider.get().value.id.sourceNamespace }
+            entities.filter {
+                it.bookId == Identifier.ALL_BOOKS ||
+                    it.bookId.namespace == sourceProvider.get().value.id.sourceNamespace ||
+                    it.bookId.isLocalEpub()
+            }
                 .groupBy { it.bookId }.mapValues { (_, rules) ->
                 rules.map { it.toFormattingRule() }
             }

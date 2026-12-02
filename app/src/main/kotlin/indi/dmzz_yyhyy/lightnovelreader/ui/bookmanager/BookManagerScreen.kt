@@ -78,7 +78,8 @@ fun BookManagerScreen(
     downloadItemIdList: List<DownloadItem>,
     uiState: LocalBookManagerUiState,
     onClickCancel: (DownloadItem) -> Unit,
-    onClickClearCompleted: () -> Unit
+    onClickClearCompleted: () -> Unit,
+    onClickImportEpub: () -> Unit = {},
 ) {
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -131,6 +132,7 @@ fun BookManagerScreen(
                     moreMenuExpanded = moreMenuExpanded,
                     onMoreMenuExpandedChange = { moreMenuExpanded = it },
                     onOpenOrphanDialog = { orphanDialogVisible = true },
+                    onClickImportEpub = onClickImportEpub,
                     uiState = uiState,
                     backgroundColor = appBarColor
                 )
@@ -195,6 +197,7 @@ private fun AppBar(
     moreMenuExpanded: Boolean,
     onMoreMenuExpandedChange: (Boolean) -> Unit,
     onOpenOrphanDialog: () -> Unit,
+    onClickImportEpub: () -> Unit = {},
     uiState: LocalBookManagerUiState,
     backgroundColor: Color
 ) {
@@ -220,6 +223,12 @@ private fun AppBar(
         },
         actions = {
             if (tabIndex == 1) {
+                IconButton(onClick = onClickImportEpub) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.input_24px),
+                        contentDescription = stringResource(R.string.local_epub_import)
+                    )
+                }
                 Box {
                     IconButton(
                         enabled = uiState.bookList.isNotEmpty(),

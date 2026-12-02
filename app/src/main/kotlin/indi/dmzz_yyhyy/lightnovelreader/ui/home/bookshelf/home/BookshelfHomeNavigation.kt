@@ -1,9 +1,12 @@
 package indi.dmzz_yyhyy.lightnovelreader.ui.home.bookshelf.home
 
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +19,7 @@ import indi.dmzz_yyhyy.lightnovelreader.ui.navigation.NavEntryScope
 import indi.dmzz_yyhyy.lightnovelreader.ui.navigation.Navigator
 import indi.dmzz_yyhyy.lightnovelreader.ui.navigation.overlay.overlayEntry
 import indi.dmzz_yyhyy.lightnovelreader.utils.activityHiltViewModel
+import indi.dmzz_yyhyy.lightnovelreader.utils.formatEpubImportResultMessage
 import io.nightfish.lightnovelreader.api.Route
 import io.nightfish.lightnovelreader.api.bookshelf.Bookshelf
 import io.nightfish.lightnovelreader.api.identifier.Identifier
@@ -27,12 +31,30 @@ import kotlinx.coroutines.launch
 fun NavEntryScope.bookshelfHomeDestination(sharedTransitionScope: SharedTransitionScope) {
     entry<Route.Main.Bookshelf.Home> {
         val navigator = LocalNavigator.current
+        val context = LocalContext.current
         val bookshelfHomeViewModel = activityHiltViewModel<BookshelfHomeViewModel>()
         val bookshelfNewTitle = stringResource(R.string.bookshelf_new_title)
         val bookshelfEditTitle = stringResource(R.string.bookshelf_edit_title)
         val uiState =
-            remember(navigator, bookshelfHomeViewModel, bookshelfNewTitle, bookshelfEditTitle) {
+            remember(navigator, context, bookshelfHomeViewModel, bookshelfNewTitle, bookshelfEditTitle) {
                 object : BookshelfHomeUiState by bookshelfHomeViewModel.uiState {
+                    override val importEpubFiles: (List<Uri>) -> Unit = { uris ->
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.local_epub_importing),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        bookshelfHomeViewModel.importEpubUris(uris) { imported, failedCount ->
+                            Toast.makeText(
+                                context,
+                                formatEpubImportResultMessage(context, imported, failedCount),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (imported.size == 1 && failedCount == 0) {
+                                navigator.navigateToBookDetailDestination(imported.first().id)
+                            }
+                        }
+                    }
                     override val enableReorderMode: () -> Unit = enableReorderMode@{
                         navigator.navigate(
                             Route.Main.Bookshelf.ReorderBooks(

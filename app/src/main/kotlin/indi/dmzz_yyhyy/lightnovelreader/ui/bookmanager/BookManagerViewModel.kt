@@ -1,20 +1,27 @@
 package indi.dmzz_yyhyy.lightnovelreader.ui.bookmanager
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import androidx.work.WorkManager
+import com.github.michaelbull.result.onErr
+import com.github.michaelbull.result.onOk
 import dagger.hilt.android.lifecycle.HiltViewModel
 import indi.dmzz_yyhyy.lightnovelreader.data.book.BookRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadItem
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadProgressRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.download.DownloadType
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubConstants
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.LocalEpubRepository
+import indi.dmzz_yyhyy.lightnovelreader.data.epub.isLocalEpub
 import indi.dmzz_yyhyy.lightnovelreader.data.local.room.LightNovelReaderDatabase
 import indi.dmzz_yyhyy.lightnovelreader.data.storage.StorageUsageRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.storage.StorageUsageSnapshot
 import indi.dmzz_yyhyy.lightnovelreader.data.web.WebBookDataSourceProvider
 import indi.dmzz_yyhyy.lightnovelreader.data.work.CacheBookWork
 import indi.dmzz_yyhyy.lightnovelreader.data.work.ExportBookToEPUBWork
+import io.nightfish.lightnovelreader.api.book.BookInformation
 import io.nightfish.lightnovelreader.api.identifier.Identifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,6 +37,7 @@ class BookManagerViewModel @Inject constructor(
     private val downloadProgressRepository: DownloadProgressRepository,
     private val database: LightNovelReaderDatabase,
     private val storageUsageRepository: StorageUsageRepository,
+    private val localEpubRepository: LocalEpubRepository,
     val workManager: WorkManager
 ) : ViewModel() {
     val downloadItemIdList get() = downloadProgressRepository.downloadItemIdList
@@ -130,19 +138,46 @@ class BookManagerViewModel @Inject constructor(
         }
     }
 
+    fun importEpubUris(
+        uris: List<Uri>,
+        onFinished: (imported: List<BookInformation>, failedCount: Int) -> Unit,
+    ) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val imported = mutableListOf<BookInformation>()
+            var failed = 0
+            uris.forEach { uri ->
+                localEpubRepository.importEpub(uri)
+                    .onOk { imported += it }
+                    .onErr { failed++ }
+            }
+            if (imported.isNotEmpty()) {
+                refreshLocalBooks()
+            }
+            withContext(Dispatchers.Main) {
+                onFinished(imported, failed)
+            }
+        }
+    }
+
     suspend fun deleteSelectedLocalBooks(): Int {
         val ids = localBookManagerUiState.selectedIds.toList()
         if (ids.isEmpty()) return 0
         localBookManagerUiState.isDeleting = true
-        val chapterIds = database.bookVolumesDao()
-            .getVolumeEntitiesByBookIds(ids)
-            .flatMap { it.chapterIds }
-            .distinct()
-        database.withTransaction {
-            if (chapterIds.isNotEmpty()) {
-                database.chapterContentDao().deleteByIds(chapterIds)
+        val localEpubIds = ids.filter { it.isLocalEpub() }
+        val cachedIds = ids.filterNot { it.isLocalEpub() }
+        localEpubIds.forEach { localEpubRepository.deleteLocalEpubBook(it) }
+        if (cachedIds.isNotEmpty()) {
+            val chapterIds = database.bookVolumesDao()
+                .getVolumeEntitiesByBookIds(cachedIds)
+                .flatMap { it.chapterIds }
+                .distinct()
+            database.withTransaction {
+                if (chapterIds.isNotEmpty()) {
+                    database.chapterContentDao().deleteByIds(chapterIds)
+                }
+                database.bookInformationDao().deleteByIds(cachedIds)
             }
-            database.bookInformationDao().deleteByIds(ids)
         }
         storageUsageRepository.invalidateSnapshot()
         withContext(Dispatchers.Main) {
@@ -200,6 +235,16 @@ class BookManagerViewModel @Inject constructor(
                 emptyList()
             }
 
+        if (bookId.isLocalEpub() && (
+                LocalBookClearTarget.VolumeAndChapterIndex in targetSet ||
+                    LocalBookClearTarget.ChapterContent in targetSet
+                )
+        ) {
+            localEpubRepository.deleteLocalEpubBook(bookId)
+            refreshLocalBooks()
+            return 1
+        }
+
         database.withTransaction {
             if (LocalBookClearTarget.VolumeAndChapterIndex in targetSet) {
                 if (chapterIds.isNotEmpty()) {
@@ -237,10 +282,12 @@ class BookManagerViewModel @Inject constructor(
     }
 
     private suspend fun updateLocalBooks(snapshot: StorageUsageSnapshot, loading: Boolean) {
-        val volumes =
-            database.bookVolumesDao().getAllVolumeEntities(sourceProvider.value.id.sourceNamespace)
-        val readingData =
-            database.userReadingDataDao().getAll(sourceProvider.value.id.sourceNamespace)
+        val namespaces = listOf(
+            sourceProvider.value.id.sourceNamespace,
+            LocalEpubConstants.SOURCE_NAMESPACE
+        ).distinct()
+        val volumes = namespaces.flatMap { database.bookVolumesDao().getAllVolumeEntities(it) }
+        val readingData = namespaces.flatMap { database.userReadingDataDao().getAll(it) }
         val bookReadingBytesMap = database.storageStatsDao()
             .getUserReadingBytes()
             .associate { it.id to it.bytes }
@@ -251,7 +298,7 @@ class BookManagerViewModel @Inject constructor(
         val bookLastReadTimeMap = readingData.associate { it.id to it.lastReadTime }
 
         val bookList =
-            snapshot.books.filter { it.bookId.namespace == sourceProvider.value.id.sourceNamespace }
+            snapshot.books.filter { it.bookId.namespace in namespaces }
                 .map { usage ->
             val readingRecordBytes = bookReadingBytesMap[usage.bookId] ?: 0L
             LocalBookItem(

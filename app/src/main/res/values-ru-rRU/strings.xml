@@ -814,4 +814,27 @@
     <string name="wenku8_tag_boys_love">Boys’ love</string>
     <string name="wenku8_tag_ntr">NTR</string>
     <string name="wenku8_tag_female_perspective">Female perspective</string>
+    <!-- Local EPUB -->
+    <string name="local_epub_import">Импортировать EPUB</string>
+    <string name="local_epub_import_alias_label">Импорт EPUB в LightNovelReader</string>
+    <string name="local_epub_select_file">Выберите файл EPUB</string>
+    <string name="local_epub_importing">Импорт EPUB…</string>
+    <string name="local_epub_import_success_single">Импортировано: «%1$s»</string>
+    <string name="local_epub_import_success_multiple">Импортировано EPUB книг: %1$d</string>
+    <string name="local_epub_import_partial">Импортировано: %1$d, ошибок: %2$d</string>
+    <string name="local_epub_import_failed">Не удалось импортировать EPUB</string>
+    <string name="local_epub_untitled">Без названия</string>
+    <string name="local_epub_unknown_author">Неизвестный автор</string>
+    <string name="local_epub_default_volume">Основной текст</string>
+    <string name="local_epub_chapter_fallback">Глава %1$d</string>
+    <string name="local_epub_default_bookshelf_name">Избранное</string>
+    <string name="local_epub_library_title">Локальная библиотека</string>
+    <string name="local_epub_all_books">Все локальные EPUB</string>
+    <string name="local_epub_not_found_title">Локальный EPUB недоступен</string>
+    <string name="local_epub_not_found_book">Информация о локальной книге EPUB не найдена.</string>
+    <string name="local_epub_not_found_volumes">Оглавление локальной книги EPUB не найдено.</string>
+    <string name="local_epub_not_found_chapter">Содержимое главы локального EPUB не найдено.</string>
+    <string name="local_epub_delete_title">Удалить локальную книгу</string>
+    <string name="local_epub_delete_message">Удалить импортированную книгу EPUB, иллюстрации и историю чтения?</string>
+    <string name="local_epub_delete_success">Локальная книга удалена</string>
 </resources>

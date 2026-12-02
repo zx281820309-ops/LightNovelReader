@@ -73,7 +73,7 @@ class SyosetuWebBookDataSource : WebBookDataSource {
 
     override val id: Int = SOURCE_ID
     override val permits: Int = 8
-    override val cache: Cache = Cache(maxCount = 200, timeout = 30 * 60 * 1000L)
+    override val cache: Cache = Cache(maxCountEachType = 200, timeout = 30 * 60 * 1000)
 
     private val _isOffLineFlow = MutableStateFlow(false)
     override val offLine: Boolean get() = _isOffLineFlow.value
@@ -99,7 +99,7 @@ class SyosetuWebBookDataSource : WebBookDataSource {
                 return@flow
             }
             val encoded = URLEncoder.encode(keyword, "UTF-8")
-            val titleOnly = if (searchType.id == "title") "&title=1" else ""
+            val titleOnly = if (searchType.type == "title") "&title=1" else ""
             val books = queryApi("out=json&lim=30&order=hyoka&word=$encoded$titleOnly")
             if (books == null) {
                 emit(SearchResult.Error("无法连接到 Syosetu API"))

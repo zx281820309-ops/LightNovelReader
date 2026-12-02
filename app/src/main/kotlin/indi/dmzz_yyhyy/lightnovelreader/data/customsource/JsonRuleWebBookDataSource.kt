@@ -78,7 +78,7 @@ class JsonRuleWebBookDataSource(
 
     override val id: Int = rule.numericId
     override val permits: Int = 8
-    override val cache: Cache = Cache(maxCount = 200, timeout = 30 * 60 * 1000L)
+    override val cache: Cache = Cache(maxCountEachType = 200, timeout = 30 * 60 * 1000)
     override val imageHeader: Map<String, String> = buildMap {
         put("User-Agent", DEFAULT_UA)
         put("Referer", "${rule.baseUrl.trimEnd('/')}/")

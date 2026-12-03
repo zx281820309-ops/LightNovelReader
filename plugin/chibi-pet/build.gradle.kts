@@ -55,6 +55,7 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 }
 
 dependencies {
+    implementation("org.jetbrains:annotations:23.0.0")
     compileOnly(project(":api"))
     compileOnly(platform(libs.compose.bom))
     compileOnly(libs.androidx.runtime)

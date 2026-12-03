@@ -725,26 +725,4 @@
     <string name="local_epub_merge_skip">Not Now</string>
     <string name="local_epub_merge_none_found">No mergeable multi-volume EPUB series detected</string>
     <string name="local_epub_merge_success">Merged %1$d light novel series</string>
-    <string name="reading_pet_settings_title">Reading Companion Pet</string>
-    <string name="reading_pet_enable_title">Show Companion Pet</string>
-    <string name="reading_pet_enable_desc">Display interactive chibi pet while reading</string>
-    <string name="reading_pet_speech_bubble">Show Speech Bubbles</string>
-    <string name="reading_pet_size_label">Pet Size (%1$d%%)</string>
-    <string name="reading_pet_disturb_mode">Playful Interruption</string>
-    <string name="reading_pet_mode_lively">Lively</string>
-    <string name="reading_pet_mode_normal">Normal</string>
-    <string name="reading_pet_mode_quiet">Do Not Disturb</string>
-    <string name="reading_pet_sign_label">Custom Pink Sign Text</string>
-    <string name="reading_pet_sign_placeholder">Default: auto reading reminder</string>
-    <string name="reading_pet_preview_actions">Try Live Actions</string>
-    <string name="reading_pet_act_sleep_wake">Sleep / Wake NO</string>
-    <string name="reading_pet_act_bonk">Walk &amp; Bonk Text</string>
-    <string name="reading_pet_act_pout">Pout</string>
-    <string name="reading_pet_act_sign">Pink Sign</string>
-    <string name="reading_pet_act_chips">Eat Chips</string>
-    <string name="reading_pet_act_melon">Eat Melon</string>
-    <string name="reading_pet_act_math">Brainstorm</string>
-    <string name="reading_pet_gesture_hint">Tip: Tap pet to interact, drag to snap edges, long-press to open settings.</string>
-    <string name="reading_pet_enabled_toast">Reading Companion Pet enabled</string>
-    <string name="reading_pet_disabled_toast">Reading Companion Pet disabled</string>
 </resources>

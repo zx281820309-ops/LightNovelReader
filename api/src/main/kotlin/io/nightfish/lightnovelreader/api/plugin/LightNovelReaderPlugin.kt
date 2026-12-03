@@ -1,5 +1,7 @@
 package io.nightfish.lightnovelreader.api.plugin
 
+import android.content.Context
+import android.view.View
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
@@ -45,4 +47,17 @@ interface LightNovelReaderPlugin {
     @Composable
     fun PageContent(paddingValues: PaddingValues) {
     }
+
+    /**
+     * 可选：向阅读器注入原生 View 叠加层（完全兼容 R8 混淆 Release 宿主）
+     */
+    fun createReaderOverlay(
+        context: Context,
+        callback: ReaderOverlayCallback
+    ): ReaderOverlayController? = null
+
+    /**
+     * 可选：向插件详情「设置」页注入原生设置视图（兼容 R8 混淆 Release 宿主）
+     */
+    fun createSettingsView(context: Context): View? = null
 }

@@ -6,8 +6,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.navigation.NavGraphBuilder
 import com.github.michaelbull.result.Err
 import com.github.michaelbull.result.Ok
@@ -30,9 +36,14 @@ import io.nightfish.lightnovelreader.api.PluginContext
 import io.nightfish.lightnovelreader.api.plugin.LightNovelReaderPlugin
 import io.nightfish.lightnovelreader.api.plugin.Plugin
 import io.nightfish.lightnovelreader.api.plugin.PluginConstants
+import io.nightfish.lightnovelreader.api.plugin.ReaderOverlayCallback
+import io.nightfish.lightnovelreader.api.plugin.ReaderOverlayController
 import io.nightfish.lightnovelreader.api.userdata.UserDataPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runBlocking
@@ -59,6 +70,8 @@ class PluginManager @Inject constructor(
     val allPluginList: List<PluginMetadata> get() = mutableAllPluginMetadataList
     private val mutableLoadedPluginMap = mutableMapOf<String, LightNovelReaderPlugin>()
     val loadedPluginMap: Map<String, LightNovelReaderPlugin> get() = mutableLoadedPluginMap
+    private val _loadedPluginsVersion = MutableStateFlow(0)
+    val loadedPluginsVersion: StateFlow<Int> = _loadedPluginsVersion.asStateFlow()
     private val mutableErrorPluginMap = mutableMapOf<String, String>()
     val errorPluginMap: Map<String, String> get() = mutableErrorPluginMap
 
@@ -94,6 +107,7 @@ class PluginManager @Inject constructor(
     fun unloadPlugin(packageName: String) {
         loadedPluginMap[packageName]?.onUnload()
         mutableLoadedPluginMap.remove(packageName)
+        _loadedPluginsVersion.value += 1
         webBookDataSourceManager.unloadWebDataSourcesFromClassLoader(packageName)
         val enabledPlugins = enabledPluginsUserData.getOrDefault(emptyList()).toMutableList()
         if (packageName in enabledPlugins) {
@@ -470,6 +484,7 @@ class PluginManager @Inject constructor(
             }
 
             mutableLoadedPluginMap[pluginPackage] = instance
+            _loadedPluginsVersion.value += 1
             return@andThen Ok(it.first)
         }.also {
             if (it.isErr) {
@@ -546,9 +561,40 @@ class PluginManager @Inject constructor(
             }
         }
 
+    fun createReaderOverlays(
+        context: Context,
+        callback: ReaderOverlayCallback
+    ): List<ReaderOverlayController> = loadedPluginMap.values.mapNotNull { plugin ->
+        try {
+            plugin.createReaderOverlay(context, callback)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Plugin failed to create reader overlay", t)
+            null
+        }
+    }
+
     @Composable
     fun PluginContent(packageName: String, paddingValues: PaddingValues) {
-        loadedPluginMap[packageName]?.PageContent(paddingValues)
+        val plugin = loadedPluginMap[packageName] ?: return
+        val context = LocalContext.current
+        val nativeSettingsView = remember(plugin) {
+            try {
+                plugin.createSettingsView(context)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Plugin failed to create settings view", t)
+                null
+            }
+        }
+        if (nativeSettingsView != null) {
+            AndroidView(
+                factory = { nativeSettingsView },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            )
+        } else {
+            plugin.PageContent(paddingValues)
+        }
     }
 
     fun NavGraphBuilder.onBuildNavHost() {

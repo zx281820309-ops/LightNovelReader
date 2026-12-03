@@ -9,7 +9,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import indi.dmzz_yyhyy.lightnovelreader.data.book.BookRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.content.ContentComponentRepository
-import indi.dmzz_yyhyy.lightnovelreader.data.pet.ReadingPetRepository
+import indi.dmzz_yyhyy.lightnovelreader.data.plugin.PluginManager
 import indi.dmzz_yyhyy.lightnovelreader.data.statistics.ReadingStatsUpdate
 import indi.dmzz_yyhyy.lightnovelreader.data.statistics.StatsRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.userdata.UserDataRepository
@@ -29,7 +29,7 @@ class ReaderViewModel @Inject constructor(
     private val bookRepository: BookRepository,
     userDataRepository: UserDataRepository,
     val contentComponentRepository: ContentComponentRepository,
-    val readingPetRepository: ReadingPetRepository
+    val pluginManager: PluginManager
 ) : ViewModel() {
     val settingState = SettingState(userDataRepository, viewModelScope)
     private var contentViewModel: ContentViewModel by mutableStateOf(ContentViewModel.empty)

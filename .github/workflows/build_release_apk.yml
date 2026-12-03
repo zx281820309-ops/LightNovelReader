@@ -8,6 +8,9 @@ on:
       - app/src/**
       - app/proguard-rules.pro
       - app/build.gradle.kts
+      - api/src/**
+      - plugin/chibi-pet/**
+      - settings.gradle.kts
       - .github/workflows/build_release_apk.yml
 
 jobs:
@@ -27,7 +30,7 @@ jobs:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.p12"
-      - name: Build Signed Release APK
+      - name: Build Signed Host APK & Standalone ChibiPet Plugin
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/release.p12
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -35,14 +38,24 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleRelease --stacktrace
-      - name: Verify APK Size and Signature
+          ./gradlew :app:assembleRelease :plugin:chibi-pet:assembleRelease --stacktrace
+      - name: Package Standalone Plugin (.apk.lnrp)
         run: |
-          ls -lh app/build/outputs/apk/release/*.apk
-      - name: Upload Release APK
+          mkdir -p plugin/chibi-pet/build/outputs/lnrp
+          PLUGIN_APK="$(find plugin/chibi-pet/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          cp "$PLUGIN_APK" plugin/chibi-pet/build/outputs/lnrp/ChibiReadingPet-1.0.0.apk.lnrp
+          ls -lh app/build/outputs/apk/release/*.apk plugin/chibi-pet/build/outputs/lnrp/*.lnrp
+      - name: Upload Host Release APK
         uses: actions/upload-artifact@v4
         with:
           name: LightNovelReader-1.2.4-local-epub-release
           path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Standalone ChibiPet Plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChibiReadingPet-Plugin
+          path: plugin/chibi-pet/build/outputs/lnrp/*.lnrp
           if-no-files-found: error
           retention-days: 14

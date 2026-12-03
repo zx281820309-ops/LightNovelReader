@@ -84,9 +84,6 @@ import indi.dmzz_yyhyy.lightnovelreader.data.customsource.BuiltInStorePlugin
 import indi.dmzz_yyhyy.lightnovelreader.data.customsource.CustomSourceParser
 import indi.dmzz_yyhyy.lightnovelreader.data.customsource.CustomSourceRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.customsource.CustomSourceRule
-import indi.dmzz_yyhyy.lightnovelreader.data.pet.ReadingPetConfig
-import indi.dmzz_yyhyy.lightnovelreader.data.pet.ReadingPetRepository
-import indi.dmzz_yyhyy.lightnovelreader.ui.book.reader.pet.ReadingPetSettingsDialog
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.SectionHeader
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.sourcechange.navigateToSettingsSourceChangeDestination
 import indi.dmzz_yyhyy.lightnovelreader.utils.isResumed
@@ -103,18 +100,12 @@ import javax.inject.Inject
 @HiltViewModel
 class PluginStoreViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val customSourceRepository: CustomSourceRepository,
-    private val readingPetRepository: ReadingPetRepository
+    private val customSourceRepository: CustomSourceRepository
 ) : ViewModel() {
     val builtInPlugins: List<BuiltInStorePlugin> = CustomSourceRepository.BUILTIN_STORE_PLUGINS
     val enabledBuiltIns = customSourceRepository.enabledBuiltIns
     val customSources = customSourceRepository.customSources
     val hideSwitchSourceTip = customSourceRepository.hideSwitchSourceTip
-    val petConfig = readingPetRepository.config
-
-    fun updatePetConfig(transform: (ReadingPetConfig) -> ReadingPetConfig) {
-        readingPetRepository.updateConfig(transform)
-    }
 
     var isFetchingUrl by mutableStateOf(false)
         private set
@@ -130,16 +121,6 @@ class PluginStoreViewModel @Inject constructor(
 
     fun toggleBuiltIn(pluginId: String, enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (pluginId == ReadingPetRepository.PLUGIN_ID) {
-                readingPetRepository.setEnabled(enabled)
-                val msg = if (enabled) {
-                    context.getString(R.string.reading_pet_enabled_toast)
-                } else {
-                    context.getString(R.string.reading_pet_disabled_toast)
-                }
-                _toastFlow.emit(msg)
-                return@launch
-            }
             customSourceRepository.toggleBuiltInPlugin(pluginId, enabled)
             val msg = if (enabled) {
                 context.getString(R.string.plugin_store_enabled_hint)
@@ -255,7 +236,6 @@ fun NavGraphBuilder.settingsPluginStoreDestination() {
         val enabledBuiltIns by viewModel.enabledBuiltIns.collectAsState()
         val customSources by viewModel.customSources.collectAsState()
         val hideSwitchSourceTip by viewModel.hideSwitchSourceTip.collectAsState()
-        val petConfig by viewModel.petConfig.collectAsState()
 
         val pickJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let(viewModel::importJsonFile)
@@ -272,12 +252,10 @@ fun NavGraphBuilder.settingsPluginStoreDestination() {
             enabledBuiltIns = enabledBuiltIns,
             customSources = customSources,
             hideSwitchSourceTip = hideSwitchSourceTip,
-            petConfig = petConfig,
             isFetchingUrl = viewModel.isFetchingUrl,
             onClickBack = navController::popBackStackIfResumed,
             onClickOpenSourceChange = navController::navigateToSettingsSourceChangeDestination,
             onDismissTipForever = viewModel::dismissSwitchSourceTipPermanently,
-            onUpdatePetConfig = viewModel::updatePetConfig,
             onToggleBuiltIn = viewModel::toggleBuiltIn,
             onToggleCustomSource = viewModel::toggleCustomSource,
             onDeleteCustomSource = viewModel::deleteCustomSource,
@@ -303,12 +281,10 @@ fun PluginStoreScreen(
     enabledBuiltIns: Set<String>,
     customSources: List<CustomSourceRule>,
     hideSwitchSourceTip: Boolean,
-    petConfig: ReadingPetConfig,
     isFetchingUrl: Boolean,
     onClickBack: () -> Unit,
     onClickOpenSourceChange: () -> Unit,
     onDismissTipForever: () -> Unit,
-    onUpdatePetConfig: ((ReadingPetConfig) -> ReadingPetConfig) -> Unit,
     onToggleBuiltIn: (String, Boolean) -> Unit,
     onToggleCustomSource: (String, Boolean) -> Unit,
     onDeleteCustomSource: (String) -> Unit,
@@ -324,7 +300,6 @@ fun PluginStoreScreen(
     var deletingSource by remember { mutableStateOf<CustomSourceRule?>(null) }
     var sessionDismissedTip by remember { mutableStateOf(false) }
     var showDismissTipDialog by remember { mutableStateOf(false) }
-    var showPetSettingsDialog by remember { mutableStateOf(false) }
     val showSwitchTip = !hideSwitchSourceTip && !sessionDismissedTip
 
     fun copyToClipboard(label: String, text: String) {
@@ -380,19 +355,11 @@ fun PluginStoreScreen(
             }
 
             items(builtInPlugins, key = { it.id }) { plugin ->
-                val isPetPlugin = plugin.id == ReadingPetRepository.PLUGIN_ID
-                val enabled = when {
-                    isPetPlugin -> petConfig.enabled
-                    !plugin.toggleable -> true
-                    else -> plugin.id in enabledBuiltIns
-                }
+                val enabled = !plugin.toggleable || plugin.id in enabledBuiltIns
                 BuiltInPluginCard(
                     plugin = plugin,
                     enabled = enabled,
-                    onToggle = { onToggleBuiltIn(plugin.id, it) },
-                    onClickCard = if (isPetPlugin) {
-                        { showPetSettingsDialog = true }
-                    } else null
+                    onToggle = { onToggleBuiltIn(plugin.id, it) }
                 )
             }
 
@@ -566,14 +533,6 @@ fun PluginStoreScreen(
                 }
             }
         }
-    }
-
-    if (showPetSettingsDialog) {
-        ReadingPetSettingsDialog(
-            config = petConfig,
-            onDismiss = { showPetSettingsDialog = false },
-            onUpdateConfig = onUpdatePetConfig
-        )
     }
 
     // Dismiss switch-source tip confirmation dialog with "don't show again" toggle
@@ -814,15 +773,12 @@ fun PluginStoreScreen(
 private fun BuiltInPluginCard(
     plugin: BuiltInStorePlugin,
     enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    onClickCard: (() -> Unit)? = null
+    onToggle: (Boolean) -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .then(if (onClickCard != null) Modifier.clickable(onClick = onClickCard) else Modifier),
+            .padding(horizontal = 16.dp),
         colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer),
         shape = RoundedCornerShape(18.dp)
     ) {

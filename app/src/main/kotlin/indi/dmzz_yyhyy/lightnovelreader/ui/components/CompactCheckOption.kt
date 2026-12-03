@@ -1,6 +1,5 @@
 package indi.dmzz_yyhyy.lightnovelreader.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -87,7 +86,7 @@ fun CompactCheckOption(
                 .border(width = 1.5.dp, color = borderColor, shape = CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = checked,
                 enter = scaleIn(
                     animationSpec = spring(

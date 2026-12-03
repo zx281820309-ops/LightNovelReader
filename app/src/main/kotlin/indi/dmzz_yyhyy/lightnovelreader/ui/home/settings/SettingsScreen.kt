@@ -47,6 +47,8 @@ import indi.dmzz_yyhyy.lightnovelreader.utils.navigationBarSpacer
 @Composable
 fun SettingsScreen(
     settingState: SettingState,
+    showPluginStoreSwitchTip: Boolean,
+    onShowPluginStoreSwitchTipChange: (Boolean) -> Unit,
     updatePhase: String,
     checkUpdate: () -> Unit,
     importData: (Uri, Boolean) -> OneTimeWorkRequest,
@@ -94,7 +96,9 @@ fun SettingsScreen(
                 SettingsCategory(
                     title = stringResource(R.string.display_settings),
                 ) {
-                    DisplaySettingsList()
+                    DisplaySettingsList(
+                        settingState = settingState
+                    )
                 }
             }
             item {
@@ -126,6 +130,8 @@ fun SettingsScreen(
                 ) {
                     AppSettingsList(
                         settingState = settingState,
+                        showPluginStoreSwitchTip = showPluginStoreSwitchTip,
+                        onShowPluginStoreSwitchTipChange = onShowPluginStoreSwitchTipChange,
                         onClickLogcat = onClickLogcat,
                     )
                 }

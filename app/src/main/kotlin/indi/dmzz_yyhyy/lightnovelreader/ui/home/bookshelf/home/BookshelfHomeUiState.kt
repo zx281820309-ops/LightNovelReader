@@ -13,6 +13,17 @@ import io.nightfish.lightnovelreader.api.bookshelf.Bookshelf
 import io.nightfish.lightnovelreader.api.bookshelf.BookshelfSortType
 import io.nightfish.lightnovelreader.api.bookshelf.MutableBookshelf
 
+enum class BookshelfViewMode(val key: String) {
+    LIST("list"),
+    SCROLL("scroll"),
+    GRID("grid");
+
+    companion object {
+        fun fromKey(key: String?): BookshelfViewMode =
+            entries.firstOrNull { it.key == key } ?: LIST
+    }
+}
+
 @State
 interface BookshelfHomeUiState {
     val bookshelfList: List<Bookshelf>
@@ -30,8 +41,11 @@ interface BookshelfHomeUiState {
     val selectedBookIds: List<String>
     val reorderBookIds: List<String>
     val reorderBookshelfIds: List<Int>
+    val viewMode: BookshelfViewMode
+    val scrollAutoLocate: Boolean
     val toast: String
     val changePage: (Int) -> Unit
+    val changeViewMode: (BookshelfViewMode) -> Unit
     val changeSortType: (BookshelfSortType) -> Unit
     val changeSortReversed: (Boolean) -> Unit
     val changeBookSelectState: (String) -> Unit
@@ -44,6 +58,7 @@ interface BookshelfHomeUiState {
     val onCreate: () -> Unit
     val onEdit: (Int) -> Unit
     val onBookClick: (String) -> Unit
+    val onBookVolumeClick: (bookId: String, volumeId: String) -> Unit
     val onEnableSelectMode: () -> Unit
     val onDisableSelectMode: () -> Unit
     val onSelectAll: () -> Unit
@@ -58,6 +73,7 @@ interface BookshelfHomeUiState {
 
 class MutableBookshelfHomeUiState(
     override val changePage: (Int) -> Unit = {},
+    override val changeViewMode: (BookshelfViewMode) -> Unit = {},
     override val changeSortType: (BookshelfSortType) -> Unit = {},
     override val changeSortReversed: (Boolean) -> Unit = {},
     override val changeBookSelectState: (String) -> Unit = {},
@@ -70,6 +86,7 @@ class MutableBookshelfHomeUiState(
     override val onCreate: () -> Unit = {},
     override val onEdit: (Int) -> Unit = {},
     override val onBookClick: (String) -> Unit = {},
+    override val onBookVolumeClick: (bookId: String, volumeId: String) -> Unit = { _, _ -> },
     override val onEnableSelectMode: () -> Unit = {},
     override val onDisableSelectMode: () -> Unit = {},
     override val onSelectAll: () -> Unit = {},
@@ -94,5 +111,7 @@ class MutableBookshelfHomeUiState(
     override val selectedBookIds: MutableList<String> = mutableStateListOf()
     override val reorderBookIds: MutableList<String> = mutableStateListOf()
     override val reorderBookshelfIds: MutableList<Int> = mutableStateListOf()
+    override var viewMode by mutableStateOf(BookshelfViewMode.LIST)
+    override var scrollAutoLocate by mutableStateOf(true)
     override var toast by mutableStateOf("")
 }

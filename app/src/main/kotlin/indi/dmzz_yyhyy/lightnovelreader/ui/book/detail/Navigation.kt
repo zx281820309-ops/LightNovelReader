@@ -33,11 +33,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+object DetailNavigationTarget {
+    @Volatile
+    var pendingVolume: Pair<String, String>? = null
+}
+
 @SuppressLint("LocalContextGetResourceValueCall")
 fun NavGraphBuilder.bookDetailDestination() {
     composable<Route.Book.Detail> { entry ->
         val navController = LocalNavController.current
         val bookId = entry.toRoute<Route.Book.Detail>().bookId
+        val focusVolumeId = androidx.compose.runtime.remember(entry.id, bookId) {
+            DetailNavigationTarget.pendingVolume
+                ?.takeIf { it.first == bookId }
+                ?.also { DetailNavigationTarget.pendingVolume = null }
+                ?.second
+        }
         val viewModel = hiltViewModel<DetailViewModel>(entry)
         val context = LocalContext.current
         val coroutineScope = rememberCoroutineScope()
@@ -67,6 +78,7 @@ fun NavGraphBuilder.bookDetailDestination() {
         }
         DetailScreen(
             uiState = viewModel.uiState,
+            focusVolumeId = focusVolumeId,
             onClickExportToEpub = { settings ->
                 viewModel.exportSettings = settings
                 when (settings.exportType) {
@@ -148,6 +160,13 @@ fun NavGraphBuilder.bookDetailDestination() {
 
 fun NavController.navigateToBookDetailDestination(bookId: String) {
     if (!this.isResumed()) return
+    DetailNavigationTarget.pendingVolume = null
+    navigate(Route.Book.Detail(bookId))
+}
+
+fun NavController.navigateToBookDetailVolumeDestination(bookId: String, volumeId: String) {
+    if (!this.isResumed()) return
+    DetailNavigationTarget.pendingVolume = bookId to volumeId
     navigate(Route.Book.Detail(bookId))
 }
 

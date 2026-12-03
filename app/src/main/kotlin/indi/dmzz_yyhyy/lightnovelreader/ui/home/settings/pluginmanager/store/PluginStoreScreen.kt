@@ -84,6 +84,7 @@ import indi.dmzz_yyhyy.lightnovelreader.data.customsource.BuiltInStorePlugin
 import indi.dmzz_yyhyy.lightnovelreader.data.customsource.CustomSourceParser
 import indi.dmzz_yyhyy.lightnovelreader.data.customsource.CustomSourceRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.customsource.CustomSourceRule
+import indi.dmzz_yyhyy.lightnovelreader.ui.components.CompactCheckOption
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.SectionHeader
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.sourcechange.navigateToSettingsSourceChangeDestination
 import indi.dmzz_yyhyy.lightnovelreader.utils.isResumed
@@ -548,26 +549,11 @@ fun PluginStoreScreen(
                         style = typography.bodyMedium,
                         color = colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { dontShowAgain = !dontShowAgain }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.dont_show_this_again),
-                            style = typography.bodyMedium,
-                            color = colorScheme.onSurface
-                        )
-                        Switch(
-                            checked = dontShowAgain,
-                            onCheckedChange = { dontShowAgain = it },
-                            modifier = Modifier.scale(0.8f)
-                        )
-                    }
+                    CompactCheckOption(
+                        checked = dontShowAgain,
+                        label = stringResource(R.string.dont_show_this_again),
+                        onCheckedChange = { dontShowAgain = it }
+                    )
                 }
             },
             confirmButton = {

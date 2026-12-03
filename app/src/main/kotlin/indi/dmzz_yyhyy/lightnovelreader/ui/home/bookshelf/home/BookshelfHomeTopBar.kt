@@ -94,6 +94,59 @@ fun BookshelfHomeTopBar(
                             contentDescription = stringResource(R.string.local_epub_import_title)
                         )
                     }
+                    Box {
+                        var viewMenuExpanded by remember { mutableStateOf(false) }
+                        val viewIconRes = when (uiState.viewMode) {
+                            BookshelfViewMode.LIST -> R.drawable.view_list_24px
+                            BookshelfViewMode.SCROLL -> R.drawable.unfold_more_double_24px
+                            BookshelfViewMode.GRID -> R.drawable.outline_shelves_24px
+                        }
+                        IconButton(onClick = { viewMenuExpanded = true }) {
+                            Icon(
+                                painter = painterResource(viewIconRes),
+                                contentDescription = stringResource(R.string.bookshelf_view_mode_title)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = viewMenuExpanded,
+                            onDismissRequest = { viewMenuExpanded = false }
+                        ) {
+                            Text(
+                                text = stringResource(R.string.bookshelf_view_mode_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp)
+                                    .padding(top = 10.dp, bottom = 6.dp)
+                            )
+                            val modeOptions = listOf(
+                                BookshelfViewMode.LIST to R.string.bookshelf_view_mode_list,
+                                BookshelfViewMode.SCROLL to R.string.bookshelf_view_mode_scroll,
+                                BookshelfViewMode.GRID to R.string.bookshelf_view_mode_grid
+                            )
+                            modeOptions.forEach { (mode, labelRes) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        RadioButton(
+                                            selected = uiState.viewMode == mode,
+                                            onClick = null
+                                        )
+                                    },
+                                    onClick = {
+                                        viewMenuExpanded = false
+                                        uiState.changeViewMode(mode)
+                                    }
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = uiState.onCreate) {
                         Icon(
                             painter = painterResource(R.drawable.library_add_24px),

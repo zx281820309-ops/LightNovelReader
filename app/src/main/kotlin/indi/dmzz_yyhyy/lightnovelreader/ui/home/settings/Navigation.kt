@@ -60,9 +60,12 @@ fun NavGraphBuilder.settingsDestination() {
         val settingsViewModel = hiltViewModel<SettingsViewModel>()
         val updatesAvailableDialogViewModel = hiltViewModel<UpdatesAvailableDialogViewModel>()
         val updatePhase by updatesAvailableDialogViewModel.updatePhaseFlow.collectAsState("Not Checked")
+        val hideSwitchSourceTip by settingsViewModel.hideSwitchSourceTip.collectAsState()
         SettingsScreen(
             updatePhase = updatePhase,
             settingState = settingsViewModel.settingState,
+            showPluginStoreSwitchTip = !hideSwitchSourceTip,
+            onShowPluginStoreSwitchTipChange = settingsViewModel::setShowSwitchSourceTip,
             checkUpdate = updatesAvailableDialogViewModel::checkUpdate,
             importData = settingsViewModel::importFromFile,
             onClickDebugMode = navController::navigateToSettingsDebugDestination,

@@ -14,6 +14,7 @@ import androidx.navigation.compose.dialog
 import androidx.navigation.toRoute
 import indi.dmzz_yyhyy.lightnovelreader.R
 import indi.dmzz_yyhyy.lightnovelreader.ui.book.detail.navigateToBookDetailDestination
+import indi.dmzz_yyhyy.lightnovelreader.ui.book.detail.navigateToBookDetailVolumeDestination
 import indi.dmzz_yyhyy.lightnovelreader.ui.dialog.AddBookToBookshelfDialog
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.bookshelf.edit.navigateToBookshelfEditDestination
 import io.nightfish.lightnovelreader.api.Route
@@ -46,6 +47,7 @@ fun NavGraphBuilder.bookshelfHomeDestination(sharedTransitionScope: SharedTransi
                     navController.navigateToBookshelfEditDestination(bookshelfId, bookshelfEditTitle)
                 }
                 override val onBookClick: (String) -> Unit = navController::navigateToBookDetailDestination
+                override val onBookVolumeClick: (String, String) -> Unit = navController::navigateToBookDetailVolumeDestination
                 override val onRemove: () -> Unit = {
                     bookshelfHomeViewModel.removeSelectedBooks()
                     if (bookshelfHomeViewModel.uiState.selectedBookshelf.allBookIds.isEmpty()) {
@@ -64,7 +66,8 @@ fun NavGraphBuilder.bookshelfHomeDestination(sharedTransitionScope: SharedTransi
             dataSources = BookshelfHomeDataSources(
                 getBookInfoFlow = bookshelfHomeViewModel::getBookInfoStateFlow,
                 getBookVolumesFlow = bookshelfHomeViewModel::getBookVolumesStateFlow,
-                getBookMetadataFlow = bookshelfHomeViewModel::getBookshelfBookMetadataStateFlow
+                getBookMetadataFlow = bookshelfHomeViewModel::getBookshelfBookMetadataStateFlow,
+                getUserReadingDataFlow = bookshelfHomeViewModel::getUserReadingDataStateFlow
             ),
             epubImportState = bookshelfHomeViewModel.epubImportState,
             epubImportActions = remember(bookshelfHomeViewModel) {

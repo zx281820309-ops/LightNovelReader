@@ -27,6 +27,19 @@ data class MergeableEpubGroup(
     val candidates: List<MergeCandidate>
 )
 
+data class ScannedSeriesItem(
+    val file: ScannedEpubFile,
+    val volumeLabel: String,
+    val volumeOrder: Double
+)
+
+data class ScannedMergeGroup(
+    val seriesKey: String,
+    val displayTitle: String,
+    val existingMergedBookId: String? = null,
+    val items: List<ScannedSeriesItem>
+)
+
 /**
  * Detects multi-volume light novel series among locally imported EPUBs and computes
  * natural volume ordering (1, 2, ..., 6.5, 7, ..., 10, 10.5, ..., 14.5, 短篇集/外传).
@@ -35,6 +48,13 @@ object EpubSeriesMerger {
     const val SERIES_BOOK_ID_PREFIX = "local_epub_series_"
 
     private val LEADING_BRACKET_INDEX = Regex("^(?:\\[\\d+]|【\\d+】)\\s*")
+    private val LEADING_META_BRACKET = Regex("^(?:\\[[^\\]]+]|【[^】]+】)\\s+")
+    private val TRAILING_META_BRACKET = Regex("\\s*[（(\\[【]([^（）()\\[\\]【】]+)[）)\\]】]\\s*$")
+    private val VOLUME_BRACKET_TOKEN = Regex(
+        "^(?:[0-9]+(?:\\.[0-9]+)?|[一二三四五六七八九十]+|上|中|下|EX\\d*|SS\\d*|外传\\d*|番外\\d*|短篇集?\\d*)$",
+        RegexOption.IGNORE_CASE
+    )
+    private val BRACKETED_TRIPLE_FILENAME = Regex("^(?:\\[[^\\]]+]|【[^】]+】)\\s*[\\[【]([^\\]】]+)[\\]】](?:\\s*[\\[【][^\\]】]+[\\]】])?.*$")
     private val TRAILING_SEPARATORS = Regex("[\\s\\u3000。．.·•\\-_—\\u2015~～:：/\\\\]+$")
 
     private val PATTERN_CN_VOL = Regex(
@@ -66,6 +86,81 @@ object EpubSeriesMerger {
     )
 
     fun isMergedSeriesId(bookId: String): Boolean = bookId.startsWith(SERIES_BOOK_ID_PREFIX)
+
+    fun extractTitleFromFilename(rawFilename: String): String {
+        var cleaned = rawFilename.trim()
+            .removeSuffix(".epub")
+            .removeSuffix(".EPUB")
+            .trim()
+        BRACKETED_TRIPLE_FILENAME.matchEntire(cleaned)?.let { m ->
+            val inner = m.groupValues[1].trim()
+            if (inner.length >= 2) return inner
+        }
+        // Strip leading author/group bracket tag like "[渡航] 书名 第1卷" when followed by space + title
+        LEADING_META_BRACKET.find(cleaned)?.let { m ->
+            val rest = cleaned.substring(m.range.last + 1).trim()
+            if (rest.length >= 2) cleaned = rest
+        }
+        // Strip trailing edition/source bracket tags like "[精校版]" / "(台版)" unless they are volume tokens
+        while (true) {
+            val match = TRAILING_META_BRACKET.find(cleaned) ?: break
+            val token = match.groupValues[1].trim()
+            if (VOLUME_BRACKET_TOKEN.matches(token)) break
+            val withoutTag = cleaned.substring(0, match.range.first).trim()
+            if (withoutTag.length < 2) break
+            cleaned = withoutTag
+        }
+        return cleaned
+    }
+
+    fun detectScannedMergeableGroups(
+        files: List<ScannedEpubFile>,
+        existingMergedSeriesKeys: Map<String, String> = emptyMap()
+    ): List<ScannedMergeGroup> {
+        if (files.isEmpty()) return emptyList()
+        val parsed = files.map { f ->
+            val titleCandidate = extractTitleFromFilename(f.displayName)
+            val info = parseSeriesTitle(titleCandidate)
+            Triple(f, titleCandidate, info)
+        }
+        val grouped = linkedMapOf<String, MutableList<Triple<ScannedEpubFile, String, SeriesTitleInfo>>>()
+        for (entry in parsed) {
+            val key = entry.third.seriesKey
+            if (key.length < 2) continue
+            grouped.getOrPut(key) { mutableListOf() }.add(entry)
+        }
+        val result = mutableListOf<ScannedMergeGroup>()
+        for ((seriesKey, entries) in grouped) {
+            val existingMergedId = existingMergedSeriesKeys[seriesKey]
+            val hasVolumeMarkers = entries.any { it.third.hasVolumeMarker }
+            if (entries.size < 2 && existingMergedId == null) continue
+            if (entries.size >= 2 && !hasVolumeMarkers && existingMergedId == null) continue
+
+            val sortedItems = entries
+                .sortedWith(compareBy<Triple<ScannedEpubFile, String, SeriesTitleInfo>> { it.third.volumeOrder }.thenBy { it.first.displayName })
+                .mapIndexed { idx, (file, _, info) ->
+                    val label = info.volumeLabel.ifBlank { "第 ${idx + 1} 卷" }
+                    ScannedSeriesItem(
+                        file = file,
+                        volumeLabel = label,
+                        volumeOrder = info.volumeOrder
+                    )
+                }
+            val displayTitle = entries
+                .map { it.third.displaySeriesTitle }
+                .firstOrNull { it.isNotBlank() }
+                ?: entries.first().second
+            result.add(
+                ScannedMergeGroup(
+                    seriesKey = seriesKey,
+                    displayTitle = displayTitle,
+                    existingMergedBookId = existingMergedId,
+                    items = sortedItems
+                )
+            )
+        }
+        return result.sortedBy { it.displayTitle }
+    }
 
     fun parseSeriesTitle(rawTitle: String): SeriesTitleInfo {
         val cleaned = rawTitle.trim().replace(LEADING_BRACKET_INDEX, "").trim()

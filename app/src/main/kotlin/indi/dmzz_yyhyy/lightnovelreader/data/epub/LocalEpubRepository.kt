@@ -62,6 +62,13 @@ data class EpubBatchImportResult(
     val failedNames: List<String>
 )
 
+data class ScannedSeriesMergeResult(
+    val affectedBookIds: Set<String>,
+    val importedFileDocIds: Set<String>,
+    val mergedGroupCount: Int,
+    val failedCount: Int
+)
+
 @Singleton
 class LocalEpubRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -387,6 +394,271 @@ class LocalEpubRepository @Inject constructor(
                 )
             }
         EpubSeriesMerger.detectMergeableGroups(localBooks)
+    }
+
+    suspend fun detectScannedMergeableGroups(files: List<ScannedEpubFile>): List<ScannedMergeGroup> =
+        withContext(Dispatchers.IO) {
+            if (files.isEmpty()) return@withContext emptyList()
+            val existingMergedKeys = database.bookInformationDao().getAllEntities()
+                .filter { EpubSeriesMerger.isMergedSeriesId(it.id) }
+                .associate { entity ->
+                    EpubSeriesMerger.parseSeriesTitle(entity.title).seriesKey to entity.id
+                }
+            EpubSeriesMerger.detectScannedMergeableGroups(files, existingMergedKeys)
+        }
+
+    suspend fun importScannedSeriesGroups(
+        groups: List<ScannedMergeGroup>,
+        targetBookshelfId: Int?,
+        onProgress: (current: Int, total: Int, title: String) -> Unit = { _, _, _ -> }
+    ): ScannedSeriesMergeResult = withContext(Dispatchers.IO) {
+        val totalFiles = groups.sumOf { it.items.size }.coerceAtLeast(1)
+        var processedFiles = 0
+        val affectedBookIds = linkedSetOf<String>()
+        val importedDocIds = linkedSetOf<String>()
+        var mergedGroupCount = 0
+        var failedCount = 0
+        val importedIndex = loadImportedIndex().toMutableMap()
+
+        for (group in groups) {
+            val result = importSingleScannedGroup(
+                group = group,
+                targetBookshelfId = targetBookshelfId,
+                importedIndex = importedIndex,
+                onItemStart = { label ->
+                    processedFiles++
+                    onProgress(processedFiles, totalFiles, "${group.displayTitle} · $label")
+                }
+            )
+            if (result != null) {
+                val (bookId, docIds, groupFailed) = result
+                affectedBookIds.add(bookId)
+                importedDocIds.addAll(docIds)
+                if (docIds.isNotEmpty()) mergedGroupCount++
+                failedCount += groupFailed
+            } else {
+                failedCount += group.items.size
+            }
+        }
+
+        saveImportedIndex(importedIndex)
+        storageUsageRepository.invalidateSnapshot()
+        ScannedSeriesMergeResult(
+            affectedBookIds = affectedBookIds,
+            importedFileDocIds = importedDocIds,
+            mergedGroupCount = mergedGroupCount,
+            failedCount = failedCount
+        )
+    }
+
+    private suspend fun importSingleScannedGroup(
+        group: ScannedMergeGroup,
+        targetBookshelfId: Int?,
+        importedIndex: MutableMap<String, String>,
+        onItemStart: (volumeLabel: String) -> Unit
+    ): Triple<String, Set<String>, Int>? {
+        if (group.items.isEmpty()) return null
+
+        val mergedBookId = group.existingMergedBookId ?: run {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(group.seriesKey.toByteArray(Charsets.UTF_8))
+            val hashHex = digest.take(8).joinToString("") { "%02x".format(it) }
+            "${EpubSeriesMerger.SERIES_BOOK_ID_PREFIX}$hashHex"
+        }
+
+        val existingInfo = database.bookInformationDao().get(mergedBookId)
+        val existingVolumes = database.bookVolumesDao().getBookVolumes(mergedBookId)
+        val existingVolumeList = existingVolumes?.volumes.orEmpty()
+        val lastExistingChapterId = existingVolumeList.lastOrNull()?.chapters?.lastOrNull()?.id
+
+        val mergedAssetsDir = assetsDirFor(mergedBookId).apply { mkdirs() }
+        val stamp = System.currentTimeMillis().toString(36)
+        var assetSeq = 0
+
+        fun copyAssetToMerged(uri: Uri, prefix: String): Uri {
+            if (uri == Uri.EMPTY || !uri.scheme.equals("file", ignoreCase = true)) return uri
+            val path = uri.path ?: return uri
+            val src = File(path)
+            if (!src.exists() || !src.isFile) return uri
+            val ext = src.extension.ifBlank { "jpg" }
+            val dst = File(mergedAssetsDir, "${prefix}_${stamp}_${assetSeq++}.$ext")
+            src.copyTo(dst, overwrite = true)
+            return Uri.fromFile(dst)
+        }
+
+        data class BuiltChapter(
+            val id: String,
+            val title: String,
+            val content: JsonObject
+        )
+
+        val newVolumes = mutableListOf<Volume>()
+        val newFlatChapters = mutableListOf<BuiltChapter>()
+        val importedDocIds = linkedSetOf<String>()
+        var failedInGroup = 0
+        var chapterSeq = 0
+        var volumeSeq = 0
+
+        var coverUri: Uri = existingInfo?.coverUri ?: Uri.EMPTY
+        var author: String = existingInfo?.author.orEmpty()
+        var description: String = existingInfo?.description.orEmpty()
+        val tags = linkedSetOf<String>().apply { existingInfo?.tags?.let(::addAll) }
+        var publishingHouse: String = existingInfo?.publishingHouse.orEmpty()
+        var totalWords = existingInfo?.wordCount?.count?.coerceAtLeast(0) ?: 0
+        var latestUpdated: LocalDateTime = existingInfo?.lastUpdated ?: LocalDateTime.MIN
+        var allComplete = existingInfo?.isComplete ?: true
+
+        group.items.forEachIndexed { itemIdx, item ->
+            onItemStart(item.volumeLabel)
+            val tempEpub = File.createTempFile("lnr_series_", ".epub", context.cacheDir)
+            val scratchAssets = File(context.cacheDir, "lnr_series_assets_${stamp}_$itemIdx")
+            try {
+                context.contentResolver.openInputStream(item.file.uri)?.use { input ->
+                    tempEpub.outputStream().use { output ->
+                        input.copyTo(output, bufferSize = 16 * 1024)
+                    }
+                } ?: error("Cannot open EPUB stream")
+
+                val externalCoverBytes = item.file.siblingCoverUri?.let { cUri ->
+                    runCatching { context.contentResolver.openInputStream(cUri)?.use { it.readBytes() } }.getOrNull()
+                }
+
+                val parsed = EpubParser.parse(
+                    epubFile = tempEpub,
+                    bookId = "${mergedBookId}_tmp_$itemIdx",
+                    fallbackTitle = item.file.titleHint,
+                    assetsDir = scratchAssets,
+                    externalCoverBytes = externalCoverBytes,
+                    externalCoverName = item.file.siblingCoverName
+                )
+
+                val info = parsed.bookInformation
+                if (coverUri == Uri.EMPTY && info.coverUri != Uri.EMPTY) {
+                    coverUri = copyAssetToMerged(info.coverUri, "cover")
+                }
+                if (author.isBlank() && info.author.isNotBlank()) author = info.author
+                if (description.isBlank() && info.description.isNotBlank()) description = info.description
+                tags.addAll(info.tags)
+                if (publishingHouse.isBlank() && info.publishingHouse.isNotBlank()) publishingHouse = info.publishingHouse
+                totalWords += info.wordCount.count.coerceAtLeast(0)
+                if (info.lastUpdated.isAfter(latestUpdated)) latestUpdated = info.lastUpdated
+                if (!info.isComplete) allComplete = false
+
+                val chapterMap = parsed.chapters.associateBy { it.id }
+                val singleVolume = parsed.bookVolumes.volumes.size == 1
+                var itemAddedChapter = false
+
+                for (vol in parsed.bookVolumes.volumes) {
+                    val volChapters = mutableListOf<ChapterInformation>()
+                    for (ch in vol.chapters) {
+                        val contentObj = chapterMap[ch.id] ?: continue
+                        val newChId = if (existingVolumeList.isEmpty()) {
+                            "${mergedBookId}_c${chapterSeq++}"
+                        } else {
+                            "${mergedBookId}_${stamp}_c${chapterSeq++}"
+                        }
+                        val rewrittenContent = rewriteContentAssetUris(contentObj.content) { uri ->
+                            copyAssetToMerged(uri, "v${itemIdx}_img")
+                        }
+                        volChapters.add(ChapterInformation(id = newChId, title = ch.title))
+                        newFlatChapters.add(
+                            BuiltChapter(
+                                id = newChId,
+                                title = contentObj.title.ifBlank { ch.title },
+                                content = rewrittenContent
+                            )
+                        )
+                        itemAddedChapter = true
+                    }
+                    if (volChapters.isNotEmpty()) {
+                        val volTitle = if (singleVolume) {
+                            item.volumeLabel.ifBlank { info.title }
+                        } else {
+                            "${item.volumeLabel} · ${vol.volumeTitle}"
+                        }
+                        val newVolId = if (existingVolumeList.isEmpty()) {
+                            "${mergedBookId}_v${volumeSeq++}"
+                        } else {
+                            "${mergedBookId}_${stamp}_v${volumeSeq++}"
+                        }
+                        newVolumes.add(
+                            Volume(
+                                volumeId = newVolId,
+                                volumeTitle = volTitle,
+                                chapters = volChapters
+                            )
+                        )
+                    }
+                }
+
+                if (itemAddedChapter) {
+                    importedDocIds.add(item.file.documentId)
+                    importedIndex[item.file.fingerprint] = mergedBookId
+                } else {
+                    failedInGroup++
+                }
+            } catch (_: Throwable) {
+                failedInGroup++
+            } finally {
+                tempEpub.delete()
+                if (scratchAssets.exists()) scratchAssets.deleteRecursively()
+            }
+        }
+
+        if (newVolumes.isEmpty() || newFlatChapters.isEmpty()) return null
+
+        val linkedNewChapters: List<ChapterContent> = newFlatChapters.mapIndexed { idx, ch ->
+            MutableChapterContent(
+                id = ch.id,
+                title = ch.title,
+                content = ch.content,
+                lastChapter = if (idx == 0) lastExistingChapterId.orEmpty() else newFlatChapters[idx - 1].id,
+                nextChapter = newFlatChapters.getOrNull(idx + 1)?.id.orEmpty()
+            )
+        }
+
+        val updatedLastExisting: ChapterContent? = lastExistingChapterId?.let { prevId ->
+            database.chapterContentDao().get(prevId)?.let { prevEntity ->
+                MutableChapterContent(
+                    id = prevEntity.id,
+                    title = prevEntity.title,
+                    content = prevEntity.content,
+                    lastChapter = prevEntity.lastChapter,
+                    nextChapter = linkedNewChapters.first().id
+                )
+            }
+        }
+
+        val allVolumes = existingVolumeList + newVolumes
+        val mergedInfo = MutableBookInformation(
+            id = mergedBookId,
+            title = existingInfo?.title?.takeIf { it.isNotBlank() } ?: group.displayTitle,
+            subtitle = "",
+            coverUrl = coverUri,
+            author = author,
+            description = description,
+            tags = tags.toList(),
+            publishingHouse = publishingHouse,
+            wordCount = WordCount(totalWords),
+            lastUpdated = if (latestUpdated == LocalDateTime.MIN) LocalDateTime.now() else latestUpdated,
+            isComplete = allComplete
+        )
+
+        database.runInTransaction {
+            database.bookVolumesDao().deleteByBookIds(listOf(mergedBookId))
+            database.bookInformationDao().insert(mergedInfo)
+            database.bookVolumesDao().insertVolume(mergedBookId, BookVolumes(mergedBookId, allVolumes))
+            updatedLastExisting?.let { database.chapterContentDao().update(it) }
+            linkedNewChapters.forEach { database.chapterContentDao().update(it) }
+        }
+
+        val shelfId = targetBookshelfId?.takeIf { it >= 0 }
+            ?: bookshelfRepository.getAllBookshelfIds().firstOrNull()
+        if (shelfId != null) {
+            bookshelfRepository.addBookIntoBookShelf(shelfId, mergedInfo)
+        }
+
+        return Triple(mergedBookId, importedDocIds, failedInGroup)
     }
 
     suspend fun mergeSeriesGroups(

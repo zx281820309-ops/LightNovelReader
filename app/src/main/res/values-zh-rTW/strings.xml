@@ -728,4 +728,21 @@
     <string name="local_epub_merge_skip">暫不合併</string>
     <string name="local_epub_merge_none_found">暫未偵測到可合併的同系列本地 EPUB</string>
     <string name="local_epub_merge_success">已合併 %1$d 套輕小說為完整書籍</string>
+    <string name="local_epub_merge_preimport_desc">讀取檔案後偵測到以下同系列多卷 EPUB，是否直接合併為完整書籍匯入？合併後自動依卷號排序，並完整保留所有插圖。</string>
+    <string name="local_epub_merge_vol_badge">%1$d 卷</string>
+    <string name="local_epub_merge_import_confirm">合併匯入</string>
+    <string name="bookshelf_view_mode_title">書架檢視</string>
+    <string name="bookshelf_view_mode_list">經典列表</string>
+    <string name="bookshelf_view_mode_scroll">卷軸列表</string>
+    <string name="bookshelf_view_mode_grid">純淨封面網格</string>
+    <string name="bookshelf_group_label_updated">已更新</string>
+    <string name="bookshelf_group_label_pinned">已置頂</string>
+    <string name="bookshelf_group_label_all">全部</string>
+    <string name="bookshelf_scroll_loading_volumes">正在讀取分卷…</string>
+    <string name="settings_bookshelf_scroll_auto_locate">卷軸鋪開自動定位在讀卷</string>
+    <string name="settings_bookshelf_scroll_auto_locate_desc">在卷軸列表點擊書籍鋪開分卷時，自動捲動定位到目前正在閱讀的分卷</string>
+    <string name="settings_epub_auto_merge_prompt">EPUB 自動偵測合併提示</string>
+    <string name="settings_epub_auto_merge_prompt_desc">讀取本地 EPUB 檔案後偵測到同系列多卷時自動彈窗詢問是否合併匯入</string>
+    <string name="settings_plugin_store_switch_tip">外掛商店切換來源提示卡</string>
+    <string name="settings_plugin_store_switch_tip_desc">在外掛與書源商店底部顯示快速前往「選擇資料來源」的提示卡片</string>
 </resources>

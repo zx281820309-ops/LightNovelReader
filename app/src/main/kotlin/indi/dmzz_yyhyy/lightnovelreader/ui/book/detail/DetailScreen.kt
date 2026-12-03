@@ -118,6 +118,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun DetailScreen(
     uiState: DetailUiState,
+    focusVolumeId: String? = null,
     onClickExportToEpub: (ExportSettings) -> Unit,
     onClickBackButton: () -> Unit,
     onClickChapter: (String) -> Unit,
@@ -274,6 +275,7 @@ fun DetailScreen(
                             .fillMaxSize()
                             .background(colorScheme.surface),
                         uiState = uiState,
+                        focusVolumeId = focusVolumeId,
                         onClickChapter = onClickChapter,
                         lazyListState = lazyListState,
                         cacheBook = cacheBook,
@@ -457,6 +459,7 @@ private fun DetailContent(
     modifier: Modifier = Modifier,
     uiState: DetailUiState,
     lazyListState: LazyListState,
+    focusVolumeId: String? = null,
     onClickChapter: (String) -> Unit,
     cacheBook: (String) -> Unit,
     requestAddBookToBookshelf: (String) -> Unit,
@@ -467,12 +470,23 @@ private fun DetailContent(
     var hideReadChapters by remember { mutableStateOf(false) }
     val deferred = 6
     val framesPerStep = 2
-    var visible by rememberSaveable { mutableIntStateOf(0) }
+    var visible by rememberSaveable { mutableIntStateOf(if (focusVolumeId != null) deferred else 0) }
+    var scrolledToFocus by rememberSaveable(focusVolumeId) { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (visible < deferred) {
             repeat(framesPerStep) { withFrameNanos { } }
             visible += 1
+        }
+    }
+
+    LaunchedEffect(focusVolumeId, visible, uiState.bookVolumes.volumes.size) {
+        if (focusVolumeId == null || scrolledToFocus || visible < deferred) return@LaunchedEffect
+        val targetIdx = uiState.bookVolumes.volumes.indexOfFirst { it.volumeId == focusVolumeId }
+        if (targetIdx >= 0) {
+            withFrameNanos { }
+            lazyListState.animateScrollToItem(index = 6 + targetIdx)
+            scrolledToFocus = true
         }
     }
 
@@ -570,7 +584,8 @@ private fun DetailContent(
                 readCompletedChapterIds = uiState.userReadingData.currentChapterReadingProgressMap.filterValues { it >= 1f }.keys.toList(),
                 onClickChapter = onClickChapter,
                 volumesSize = uiState.bookVolumes.volumes.size,
-                lastReadingChapterId = uiState.userReadingData.lastReadChapterId
+                lastReadingChapterId = uiState.userReadingData.lastReadChapterId,
+                focusVolumeId = focusVolumeId
             )
         }
 
@@ -1063,7 +1078,8 @@ private fun VolumeItem(
     readCompletedChapterIds: List<String>,
     onClickChapter: (String) -> Unit,
     volumesSize: Int,
-    lastReadingChapterId: String
+    lastReadingChapterId: String,
+    focusVolumeId: String? = null
 ) {
     val readIds = remember(readCompletedChapterIds) { readCompletedChapterIds.toSet() }
     val (readCount, totalCount) = remember(volume.volumeId, readIds) {
@@ -1071,8 +1087,11 @@ private fun VolumeItem(
         count to volume.chapters.size
     }
     val isFullyRead = readCount >= totalCount
-    var expanded by rememberSaveable {
-        mutableStateOf(readCount < totalCount || volumesSize > 8)
+    var expanded by rememberSaveable(focusVolumeId, volume.volumeId) {
+        mutableStateOf(
+            if (focusVolumeId != null) volume.volumeId == focusVolumeId
+            else (readCount < totalCount || volumesSize > 8)
+        )
     }
     val rotation by animateFloatAsState(targetValue = if (expanded) 90f else 0f, animationSpec = tween(200))
 

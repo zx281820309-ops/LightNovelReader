@@ -25,6 +25,8 @@ class SettingState(
     val dateShowYearUserData = userDataRepository.booleanUserData(UserDataPath.Settings.Display.DateShowYear.path)
     val dateOrderUserData = userDataRepository.stringUserData(UserDataPath.Settings.Display.DateOrder.path)
     val useRelativeTimeUserData = userDataRepository.booleanUserData(UserDataPath.Settings.Display.RelativeTimeStyle.path)
+    val bookshelfScrollAutoLocateUserData = userDataRepository.booleanUserData("bookshelf.scroll_auto_locate")
+    val suppressEpubMergePromptUserData = userDataRepository.booleanUserData("local_epub.suppress_merge_prompt")
 
     val checkUpdate by checkUpdateUserData.asState(true)
     val appLocaleKey by appLocaleKeyUserData.asState("none")
@@ -38,4 +40,6 @@ class SettingState(
     val dateShowYear by dateShowYearUserData.asState(true)
     val dateOrder by dateOrderUserData.safeAsState("auto")
     val useRelativeTime by useRelativeTimeUserData.asState(true)
+    val bookshelfScrollAutoLocate by bookshelfScrollAutoLocateUserData.safeAsState(true)
+    val suppressEpubMergePrompt by suppressEpubMergePromptUserData.safeAsState(false)
 }

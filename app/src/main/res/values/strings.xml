@@ -776,4 +776,21 @@
     <string name="local_epub_merge_skip">Not Now</string>
     <string name="local_epub_merge_none_found">No mergeable multi-volume EPUB series detected</string>
     <string name="local_epub_merge_success">Merged %1$d light novel series</string>
+    <string name="local_epub_merge_preimport_desc">Detected multi-volume EPUBs from the same series after scanning files. Merge and import them directly into complete books? Illustrations will be preserved.</string>
+    <string name="local_epub_merge_vol_badge">%1$d vols</string>
+    <string name="local_epub_merge_import_confirm">Merge &amp; Import</string>
+    <string name="bookshelf_view_mode_title">Bookshelf View</string>
+    <string name="bookshelf_view_mode_list">Classic List</string>
+    <string name="bookshelf_view_mode_scroll">Volume Scroll</string>
+    <string name="bookshelf_view_mode_grid">Pure Cover Grid</string>
+    <string name="bookshelf_group_label_updated">Updated</string>
+    <string name="bookshelf_group_label_pinned">Pinned</string>
+    <string name="bookshelf_group_label_all">All</string>
+    <string name="bookshelf_scroll_loading_volumes">Loading volumes…</string>
+    <string name="settings_bookshelf_scroll_auto_locate">Auto-locate reading volume</string>
+    <string name="settings_bookshelf_scroll_auto_locate_desc">Automatically scroll to your currently reading volume when unfurling a book in Volume Scroll view</string>
+    <string name="settings_epub_auto_merge_prompt">EPUB auto-merge prompt</string>
+    <string name="settings_epub_auto_merge_prompt_desc">Prompt to merge multi-volume EPUB series automatically after scanning local files</string>
+    <string name="settings_plugin_store_switch_tip">Plugin store switch-source tip</string>
+    <string name="settings_plugin_store_switch_tip_desc">Show the bottom shortcut tip card in the Plugin &amp; Source Store</string>
 </resources>

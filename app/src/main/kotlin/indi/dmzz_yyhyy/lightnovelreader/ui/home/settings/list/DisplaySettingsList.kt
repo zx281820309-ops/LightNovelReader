@@ -12,12 +12,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import indi.dmzz_yyhyy.lightnovelreader.R
+import indi.dmzz_yyhyy.lightnovelreader.ui.components.SettingsSwitchEntry
+import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.SettingState
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.formats.navigateToSettingsFormatsDestination
 import io.nightfish.lightnovelreader.api.ui.LocalNavController
 import io.nightfish.lightnovelreader.api.ui.components.SettingsClickableEntry
 
 @Composable
-fun DisplaySettingsList() {
+fun DisplaySettingsList(
+    settingState: SettingState
+) {
     val navController = LocalNavController.current
     val context = LocalContext.current
     val isAboveTiramisu = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -45,5 +49,13 @@ fun DisplaySettingsList() {
         title = stringResource(R.string.settings_formats),
         description = stringResource(R.string.settings_formats_desc),
         onClick = navController::navigateToSettingsFormatsDestination
+    )
+    SettingsSwitchEntry(
+        modifier = Modifier.background(colorScheme.surfaceContainer),
+        painter = painterResource(R.drawable.menu_book_24px),
+        title = stringResource(R.string.settings_bookshelf_scroll_auto_locate),
+        description = stringResource(R.string.settings_bookshelf_scroll_auto_locate_desc),
+        checked = settingState.bookshelfScrollAutoLocate,
+        booleanUserData = settingState.bookshelfScrollAutoLocateUserData
     )
 }

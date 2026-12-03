@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import indi.dmzz_yyhyy.lightnovelreader.R
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.SettingsClickableEntry
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.SettingsMenuEntry
+import indi.dmzz_yyhyy.lightnovelreader.ui.components.SettingsSwitchEntry
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.SettingState
 import indi.dmzz_yyhyy.lightnovelreader.ui.home.settings.data.MenuOptions
 import indi.dmzz_yyhyy.lightnovelreader.utils.LocalSnackbarHost
@@ -18,11 +19,31 @@ import indi.dmzz_yyhyy.lightnovelreader.utils.showSnackbar
 @Composable
 fun AppSettingsList(
     settingState: SettingState,
+    showPluginStoreSwitchTip: Boolean,
+    onShowPluginStoreSwitchTipChange: (Boolean) -> Unit,
     onClickLogcat: () -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = LocalSnackbarHost.current
 
+    SettingsSwitchEntry(
+        modifier = Modifier.background(colorScheme.surfaceContainer),
+        painter = painterResource(R.drawable.auto_stories_24px),
+        title = stringResource(R.string.settings_epub_auto_merge_prompt),
+        description = stringResource(R.string.settings_epub_auto_merge_prompt_desc),
+        checked = !settingState.suppressEpubMergePrompt,
+        onCheckedChange = { enabled ->
+            settingState.suppressEpubMergePromptUserData.asynchronousSet(!enabled)
+        }
+    )
+    SettingsSwitchEntry(
+        modifier = Modifier.background(colorScheme.surfaceContainer),
+        painter = painterResource(R.drawable.lightbulb_24px),
+        title = stringResource(R.string.settings_plugin_store_switch_tip),
+        description = stringResource(R.string.settings_plugin_store_switch_tip_desc),
+        checked = showPluginStoreSwitchTip,
+        onCheckedChange = onShowPluginStoreSwitchTipChange
+    )
     SettingsClickableEntry(
         modifier = Modifier.background(colorScheme.surfaceContainer),
         painter = painterResource(R.drawable.bug_report_24px),

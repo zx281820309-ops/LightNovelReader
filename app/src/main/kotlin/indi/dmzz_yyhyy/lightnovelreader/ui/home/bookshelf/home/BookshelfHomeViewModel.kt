@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.nightfish.lightnovelreader.api.book.BookInformation
 import io.nightfish.lightnovelreader.api.book.BookVolumes
+import io.nightfish.lightnovelreader.api.book.UserReadingData
 import io.nightfish.lightnovelreader.api.bookshelf.BookshelfBookMetadata
 import io.nightfish.lightnovelreader.api.bookshelf.BookshelfSortType
 import io.nightfish.lightnovelreader.api.bookshelf.MutableBookshelf
@@ -49,6 +50,7 @@ class BookshelfHomeViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableBookshelfHomeUiState(
         changePage = ::changePage,
+        changeViewMode = ::changeViewMode,
         changeSortType = ::changeSortType,
         changeSortReversed = ::changeSortReversed,
         changeBookSelectState = ::changeBookSelectState,
@@ -74,14 +76,34 @@ class BookshelfHomeViewModel @Inject constructor(
     var epubMergeState by mutableStateOf(LocalEpubMergeUiState())
         private set
     private var currentEpubFolderUri: Uri? = null
-    private var mergeCheckedThisSession = false
     private val bookshelfOrderUserData = userDataRepository.intListUserData(UserDataPath.BookshelfOrder.path)
+    private val viewModeUserData = userDataRepository.stringUserData("bookshelf.view_mode")
+    private val scrollAutoLocateUserData = userDataRepository.booleanUserData("bookshelf.scroll_auto_locate")
 
     private val bookInfoStateFlows = mutableMapOf<String, StateFlow<BookInformation>>()
     private val bookVolumesStateFlows = mutableMapOf<String, StateFlow<BookVolumes>>()
     private val bookMetadataStateFlows = mutableMapOf<String, StateFlow<BookshelfBookMetadata?>>()
+    private val userReadingDataStateFlows = mutableMapOf<String, StateFlow<UserReadingData>>()
     private val bookshelfStateMap = mutableMapOf<Int, MutableBookshelf>()
     private val bookLastChapterJobs = mutableMapOf<String, Job>()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            viewModeUserData.getFlowWithDefault(BookshelfViewMode.LIST.key).collect { key ->
+                val mode = BookshelfViewMode.fromKey(key)
+                withContext(Dispatchers.Main) {
+                    _uiState.viewMode = mode
+                }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            scrollAutoLocateUserData.getFlowWithDefault(true).collect { enabled ->
+                withContext(Dispatchers.Main) {
+                    _uiState.scrollAutoLocate = enabled
+                }
+            }
+        }
+    }
 
     fun load() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -93,10 +115,6 @@ class BookshelfHomeViewModel @Inject constructor(
                 _uiState.bookshelfList.getOrNull(0)?.let {
                     changePage(it.id)
                 }
-            if (!mergeCheckedThisSession) {
-                mergeCheckedThisSession = true
-                checkMergeableSeries(ignoreSuppression = false)
-            }
         }
     }
 
@@ -129,6 +147,17 @@ class BookshelfHomeViewModel @Inject constructor(
                     scope = viewModelScope,
                     started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
                     initialValue = null
+                )
+        }
+    }
+
+    fun getUserReadingDataStateFlow(id: String): StateFlow<UserReadingData> {
+        return userReadingDataStateFlows.getOrPut(id) {
+            bookRepository.getUserReadingDataFlow(id)
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+                    initialValue = UserReadingData.empty()
                 )
         }
     }
@@ -179,6 +208,11 @@ class BookshelfHomeViewModel @Inject constructor(
 
     fun changePage(bookshelfId: Int) {
         _uiState.selectedBookshelfId = bookshelfId
+    }
+
+    fun changeViewMode(viewMode: BookshelfViewMode) {
+        _uiState.viewMode = viewMode
+        viewModeUserData.asynchronousSet(viewMode.key)
     }
 
     fun changeSortType(sortType: BookshelfSortType) {
@@ -469,7 +503,13 @@ class BookshelfHomeViewModel @Inject constructor(
             )
         }
         val files = localEpubRepository.scanFolder(treeUri)
-        val defaultSelected = files.filterNot { it.isImported }.map { it.documentId }.toSet()
+        val unimported = files.filterNot { it.isImported }
+        val defaultSelected = unimported.map { it.documentId }.toSet()
+        val preImportGroups = if (unimported.isNotEmpty() && !localEpubRepository.isMergePromptSuppressed()) {
+            localEpubRepository.detectScannedMergeableGroups(unimported)
+        } else {
+            emptyList()
+        }
         withContext(Dispatchers.Main) {
             epubImportState = epubImportState.copy(
                 folderName = folderName,
@@ -477,6 +517,9 @@ class BookshelfHomeViewModel @Inject constructor(
                 scannedFiles = files,
                 selectedDocIds = defaultSelected
             )
+            if (preImportGroups.isNotEmpty() && !epubMergeState.isMerging) {
+                epubMergeState = LocalEpubMergeUiState(scannedGroups = preImportGroups)
+            }
         }
     }
 
@@ -531,9 +574,6 @@ class BookshelfHomeViewModel @Inject constructor(
                 _uiState.toast = msg
             }
             load()
-            if (totalOk > 0) {
-                checkMergeableSeries(ignoreSuppression = false)
-            }
         }
     }
 
@@ -564,33 +604,27 @@ class BookshelfHomeViewModel @Inject constructor(
                 _uiState.toast = msg
             }
             load()
-            if (result.isSuccess) {
-                checkMergeableSeries(ignoreSuppression = false)
-            }
         }
     }
 
     fun manualCheckMergeSeries() {
         viewModelScope.launch(Dispatchers.IO) {
-            val groups = localEpubRepository.detectMergeableGroups()
+            val existingGroups = localEpubRepository.detectMergeableGroups()
+            if (existingGroups.isNotEmpty()) {
+                withContext(Dispatchers.Main) {
+                    epubImportState = epubImportState.copy(visible = false)
+                    epubMergeState = LocalEpubMergeUiState(groups = existingGroups)
+                }
+                return@launch
+            }
+            val unimportedScanned = epubImportState.scannedFiles.filterNot { it.isImported }
+            val scannedGroups = localEpubRepository.detectScannedMergeableGroups(unimportedScanned)
             withContext(Dispatchers.Main) {
-                epubImportState = epubImportState.copy(visible = false)
-                if (groups.isEmpty()) {
+                if (scannedGroups.isEmpty()) {
+                    epubImportState = epubImportState.copy(visible = false)
                     _uiState.toast = context.getString(R.string.local_epub_merge_none_found)
                 } else {
-                    epubMergeState = LocalEpubMergeUiState(groups = groups)
-                }
-            }
-        }
-    }
-
-    private suspend fun checkMergeableSeries(ignoreSuppression: Boolean) {
-        if (!ignoreSuppression && localEpubRepository.isMergePromptSuppressed()) return
-        val groups = localEpubRepository.detectMergeableGroups()
-        if (groups.isNotEmpty()) {
-            withContext(Dispatchers.Main) {
-                if (!epubMergeState.isMerging) {
-                    epubMergeState = LocalEpubMergeUiState(groups = groups)
+                    epubMergeState = LocalEpubMergeUiState(scannedGroups = scannedGroups)
                 }
             }
         }
@@ -598,6 +632,61 @@ class BookshelfHomeViewModel @Inject constructor(
 
     fun confirmMergeSeries(dontAskAgain: Boolean) {
         if (epubMergeState.isMerging) return
+        if (epubMergeState.isPreImport) {
+            val scannedGroups = epubMergeState.scannedGroups
+            if (scannedGroups.isEmpty()) return
+            val totalFiles = scannedGroups.sumOf { it.items.size }
+            val shelfId = _uiState.selectedBookshelfId.takeIf { it >= 0 }
+            epubMergeState = epubMergeState.copy(
+                isMerging = true,
+                mergeCurrent = 0,
+                mergeTotal = totalFiles,
+                mergeCurrentTitle = scannedGroups.first().displayTitle
+            )
+            viewModelScope.launch(Dispatchers.IO) {
+                if (dontAskAgain) {
+                    localEpubRepository.setMergePromptSuppressed(true)
+                }
+                val result = localEpubRepository.importScannedSeriesGroups(
+                    groups = scannedGroups,
+                    targetBookshelfId = shelfId
+                ) { cur, total, title ->
+                    viewModelScope.launch(Dispatchers.Main) {
+                        epubMergeState = epubMergeState.copy(
+                            mergeCurrent = cur,
+                            mergeTotal = total,
+                            mergeCurrentTitle = title
+                        )
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    result.affectedBookIds.forEach { bid ->
+                        bookInfoStateFlows.remove(bid)
+                        bookVolumesStateFlows.remove(bid)
+                        bookMetadataStateFlows.remove(bid)
+                        userReadingDataStateFlows.remove(bid)
+                    }
+                    val updatedScanned = epubImportState.scannedFiles.map { f ->
+                        if (f.documentId in result.importedFileDocIds) f.copy(isImported = true) else f
+                    }
+                    val remainingSelected = epubImportState.selectedDocIds - result.importedFileDocIds
+                    epubImportState = epubImportState.copy(
+                        scannedFiles = updatedScanned,
+                        selectedDocIds = remainingSelected,
+                        visible = if (remainingSelected.isEmpty()) false else epubImportState.visible
+                    )
+                    epubMergeState = LocalEpubMergeUiState()
+                    _uiState.toast = if (result.mergedGroupCount > 0) {
+                        context.getString(R.string.local_epub_merge_success, result.mergedGroupCount)
+                    } else {
+                        context.getString(R.string.local_epub_import_failed)
+                    }
+                }
+                load()
+            }
+            return
+        }
+
         val groups = epubMergeState.groups
         if (groups.isEmpty()) return
         epubMergeState = epubMergeState.copy(
@@ -624,6 +713,7 @@ class BookshelfHomeViewModel @Inject constructor(
                     bookInfoStateFlows.remove(bid)
                     bookVolumesStateFlows.remove(bid)
                     bookMetadataStateFlows.remove(bid)
+                    userReadingDataStateFlows.remove(bid)
                 }
                 epubMergeState = LocalEpubMergeUiState()
                 _uiState.toast = context.getString(R.string.local_epub_merge_success, groups.size)

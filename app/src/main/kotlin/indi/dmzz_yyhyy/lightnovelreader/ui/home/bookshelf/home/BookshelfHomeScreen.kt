@@ -34,6 +34,7 @@ import androidx.work.workDataOf
 import indi.dmzz_yyhyy.lightnovelreader.data.work.SaveBookshelfWork
 import io.nightfish.lightnovelreader.api.book.BookInformation
 import io.nightfish.lightnovelreader.api.book.BookVolumes
+import io.nightfish.lightnovelreader.api.book.UserReadingData
 import io.nightfish.lightnovelreader.api.bookshelf.BookshelfBookMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,7 @@ data class BookshelfHomeDataSources(
     val getBookInfoFlow: (String) -> StateFlow<BookInformation>,
     val getBookVolumesFlow: (String) -> StateFlow<BookVolumes>,
     val getBookMetadataFlow: (String) -> StateFlow<BookshelfBookMetadata?>,
+    val getUserReadingDataFlow: (String) -> StateFlow<UserReadingData>,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -178,7 +180,7 @@ fun BookshelfHomeScreen(
         )
     }
 
-    if (epubMergeState.groups.isNotEmpty()) {
+    if (epubMergeState.hasPending) {
         LocalEpubMergeDialog(
             state = epubMergeState,
             onConfirm = onConfirmMergeSeries,

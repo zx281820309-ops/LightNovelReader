@@ -3,6 +3,7 @@ package indi.dmzz_yyhyy.lightnovelreader.data.customsource
 import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import indi.dmzz_yyhyy.lightnovelreader.data.pet.ReadingPetRepository
 import indi.dmzz_yyhyy.lightnovelreader.data.web.WebBookDataSourceManager
 import io.nightfish.lightnovelreader.api.web.WebDataSourceItem
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,15 @@ class CustomSourceRepository @Inject constructor(
                 badge = "预置插件",
                 toggleable = true,
                 sourceId = SyosetuWebBookDataSource.SOURCE_ID
+            ),
+            BuiltInStorePlugin(
+                id = ReadingPetRepository.PLUGIN_ID,
+                name = "看书陪伴桌宠",
+                author = "LightNovelReader Local",
+                version = "1.0.0",
+                description = "内置 9 骨实时 2D 团子骨架与 12 套透明无边框动图，支持熟睡丝滑惊醒抱枕头 NO、偶尔走过来敲文字气鼓鼓与动态粉牌提醒。点击卡片可调教偏好。",
+                badge = "陪伴插件",
+                toggleable = true
             )
         )
     }

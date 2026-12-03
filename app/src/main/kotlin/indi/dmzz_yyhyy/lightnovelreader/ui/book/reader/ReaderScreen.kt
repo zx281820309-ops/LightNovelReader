@@ -10,7 +10,9 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
@@ -60,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -77,7 +80,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil3.compose.AsyncImagePainter
 import indi.dmzz_yyhyy.lightnovelreader.R
+import indi.dmzz_yyhyy.lightnovelreader.data.pet.ReadingPetRepository
 import indi.dmzz_yyhyy.lightnovelreader.ui.book.reader.content.ContentComponent
+import indi.dmzz_yyhyy.lightnovelreader.ui.book.reader.pet.PetDebugAction
+import indi.dmzz_yyhyy.lightnovelreader.ui.book.reader.pet.ReadingPetOverlay
+import indi.dmzz_yyhyy.lightnovelreader.ui.book.reader.pet.ReadingPetSettingsDialog
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.AnimatedText
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.AnimatedTextLine
 import indi.dmzz_yyhyy.lightnovelreader.ui.components.LnrSnackbar
@@ -101,6 +108,7 @@ import java.util.Locale
 fun ReaderScreen(
     readingScreenUiState: ReaderScreenUiState,
     settingState: SettingState,
+    readingPetRepository: ReadingPetRepository,
     onClickBackButton: () -> Unit,
     accumulateReadTime: (bookId: String, Int) -> Unit,
     updateTotalReadingTime: (bookId: String, Int) -> Unit,
@@ -117,7 +125,13 @@ fun ReaderScreen(
     var lastBackPressTime: Long by remember { mutableLongStateOf(0) }
     var showSettingsBottomSheet by remember { mutableStateOf(false) }
     var showChapterSelectionBottomSheet by remember { mutableStateOf(false) }
+    var showPetSettingsDialog by remember { mutableStateOf(false) }
+    var pendingPetDebugAction by remember { mutableStateOf<PetDebugAction?>(null) }
+    var sessionReadingSeconds by remember { mutableIntStateOf(0) }
     var selectedVolumeId by remember { mutableStateOf("") }
+    val petConfig by readingPetRepository.config.collectAsState()
+    val bonkShakeX = remember { Animatable(0f) }
+    val bonkShakeY = remember { Animatable(0f) }
 
     val coroutineScope = rememberCoroutineScope()
     val settingsBottomSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
@@ -191,8 +205,10 @@ fun ReaderScreen(
             ) {
                 BottomBar(
                     chapterContent = readingScreenUiState.contentUiState.readingChapterContent,
+                    petEnabled = petConfig.enabled,
                     onClickPrevChapter = onClickPrevChapter,
                     onClickNextChapter = onClickNextChapter,
+                    onClickPetSettings = { showPetSettingsDialog = true },
                     onClickSettings = { showSettingsBottomSheet = true },
                     onClickChapterSelector = { showChapterSelectionBottomSheet = true },
                 )
@@ -217,16 +233,51 @@ fun ReaderScreen(
             }
         }
 
-        Content(
-            isImmersive = isImmersive,
-            readingScreenUiState = readingScreenUiState,
-            settingState = settingState,
-            accumulateReadingTime = accumulateReadTime,
-            updateTotalReadingTime = updateTotalReadingTime,
-            onClickPrevChapter = onClickPrevChapter,
-            onClickNextChapter = onClickNextChapter,
-            onChangeIsImmersive = { isImmersive = !isImmersive }
-        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = bonkShakeX.value
+                        translationY = bonkShakeY.value
+                    }
+            ) {
+                Content(
+                    isImmersive = isImmersive,
+                    readingScreenUiState = readingScreenUiState,
+                    settingState = settingState,
+                    accumulateReadingTime = { bookId, delta ->
+                        if (delta > 0) sessionReadingSeconds += delta
+                        accumulateReadTime(bookId, delta)
+                    },
+                    updateTotalReadingTime = updateTotalReadingTime,
+                    onClickPrevChapter = onClickPrevChapter,
+                    onClickNextChapter = onClickNextChapter,
+                    onChangeIsImmersive = { isImmersive = !isImmersive }
+                )
+            }
+
+            ReadingPetOverlay(
+                repository = readingPetRepository,
+                config = petConfig,
+                chapterId = readingScreenUiState.contentUiState.readingChapterContent.id,
+                readingProgress = readingScreenUiState.contentUiState.readingProgress,
+                sessionReadingSeconds = sessionReadingSeconds,
+                onTextBonkImpact = {
+                    coroutineScope.launch {
+                        // Snappy damped micro-shake when pet bonks the novel text!
+                        val steps = listOf(11f to 4f, -9f to -3f, 6f to 2f, -3.5f to -1f, 0f to 0f)
+                        for ((dx, dy) in steps) {
+                            launch { bonkShakeX.animateTo(dx, tween(45)) }
+                            bonkShakeY.animateTo(dy, tween(45))
+                        }
+                    }
+                },
+                onOpenSettings = { showPetSettingsDialog = true },
+                pendingDebugAction = pendingPetDebugAction,
+                onDebugActionConsumed = { pendingPetDebugAction = null }
+            )
+        }
     }
     AnimatedVisibility(visible = showSettingsBottomSheet) {
         SettingsBottomSheet(
@@ -270,6 +321,15 @@ fun ReaderScreen(
             }
         )
     }
+    if (showPetSettingsDialog) {
+        ReadingPetSettingsDialog(
+            config = petConfig,
+            onDismiss = { showPetSettingsDialog = false },
+            onUpdateConfig = readingPetRepository::updateConfig,
+            onTriggerAction = { action -> pendingPetDebugAction = action }
+        )
+    }
+
     LaunchedEffect(readingScreenUiState.bookVolumes) {
         selectedVolumeId = readingScreenUiState.bookVolumes.volumes.firstOrNull { volume -> volume.chapters.any { it.id == readingScreenUiState.contentUiState.readingChapterContent.id } }?.volumeId ?: ""
     }
@@ -530,8 +590,10 @@ private fun TopBar(
 @Composable
 private fun BottomBar(
     chapterContent: ChapterContent,
+    petEnabled: Boolean,
     onClickPrevChapter: () -> Unit,
     onClickNextChapter: () -> Unit,
+    onClickPetSettings: () -> Unit,
     onClickSettings: () -> Unit,
     onClickChapterSelector: () -> Unit
 ) {
@@ -567,15 +629,11 @@ private fun BottomBar(
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    enabled = false,
-                    onClick = {
-                        // TODO 添加至书签
-                    }
-                ) {
+                IconButton(onClick = onClickPetSettings) {
                     Icon(
-                        painter = painterResource(R.drawable.outline_bookmark_24px),
-                        contentDescription = "mark"
+                        painter = painterResource(R.drawable.volunteer_activism_24px),
+                        contentDescription = stringResource(R.string.reading_pet_settings_title),
+                        tint = if (petEnabled) colorScheme.primary else colorScheme.onSurfaceVariant
                     )
                 }
 

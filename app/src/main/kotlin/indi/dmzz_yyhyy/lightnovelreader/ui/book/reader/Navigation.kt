@@ -52,6 +52,7 @@ fun NavGraphBuilder.bookReaderDestination() {
         ReaderScreen(
             readingScreenUiState = viewModel.uiState,
             settingState = viewModel.settingState,
+            readingPetRepository = viewModel.readingPetRepository,
             onClickBackButton = navController::popBackStackIfResumed,
             updateTotalReadingTime = viewModel::updateTotalReadingTime,
             accumulateReadTime = viewModel::accumulateReadingTime,

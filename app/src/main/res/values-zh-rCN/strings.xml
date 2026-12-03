@@ -739,4 +739,26 @@
     <string name="local_epub_merge_skip">暂不合并</string>
     <string name="local_epub_merge_none_found">暂未检测到可合并的同系列本地 EPUB</string>
     <string name="local_epub_merge_success">已合并 %1$d 套轻小说为完整书籍</string>
+    <string name="reading_pet_settings_title">看书陪伴桌宠</string>
+    <string name="reading_pet_enable_title">启用阅读陪伴桌宠</string>
+    <string name="reading_pet_enable_desc">阅读轻小说时在画面边角陪伴互动</string>
+    <string name="reading_pet_speech_bubble">显示对话小气泡</string>
+    <string name="reading_pet_size_label">桌宠大小（%1$d%%）</string>
+    <string name="reading_pet_disturb_mode">调皮打扰频率</string>
+    <string name="reading_pet_mode_lively">粘人</string>
+    <string name="reading_pet_mode_normal">适中</string>
+    <string name="reading_pet_mode_quiet">免打扰</string>
+    <string name="reading_pet_sign_label">空白粉牌自定义文字</string>
+    <string name="reading_pet_sign_placeholder">留空则自动显示看书时长/护眼提醒</string>
+    <string name="reading_pet_preview_actions">立即试玩动作</string>
+    <string name="reading_pet_act_sleep_wake">熟睡→惊醒NO</string>
+    <string name="reading_pet_act_bonk">走来敲文字</string>
+    <string name="reading_pet_act_pout">气鼓鼓</string>
+    <string name="reading_pet_act_sign">举粉牌</string>
+    <string name="reading_pet_act_chips">吃薯片</string>
+    <string name="reading_pet_act_melon">啃西瓜</string>
+    <string name="reading_pet_act_math">满脑公式</string>
+    <string name="reading_pet_gesture_hint">提示：点击桌宠互动，熟睡时戳醒会抱枕头 NO，连戳触发起床气敲字；拖动可自由吸附两侧，长按可随时打开本面板。</string>
+    <string name="reading_pet_enabled_toast">看书陪伴桌宠已开启</string>
+    <string name="reading_pet_disabled_toast">看书陪伴桌宠已关闭</string>
 </resources>
